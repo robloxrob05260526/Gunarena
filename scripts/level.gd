@@ -431,7 +431,7 @@ func _gameplay_points() -> void:
 		{"pos": Vector3(0, 0, -36), "count": 4, "radius": 14.0},
 		{"pos": Vector3(0, 0, 10), "count": 3, "radius": 12.0},
 		{"pos": Vector3(44, 0, -40), "count": 3, "radius": 8.0},
-		{"pos": Vector3(-40, 0, 36), "count": 2, "radius": 8.0},
+		{"pos": Vector3(-42, 0, 22), "count": 2, "radius": 6.0},
 	]
 	reinforcement_points = [Vector3(55, 0, -10), Vector3(20, 0, -56), Vector3(-20, 0, -56), Vector3(55, 0, 20), Vector3(-50, 0, -20)]
 

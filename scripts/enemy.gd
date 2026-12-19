@@ -46,8 +46,9 @@ var reaction_time := 0.55
 var walk_speed := 1.8
 var run_speed := 4.3
 
-## Rifle placement relative to the right hand bone (tuned by eye).
-var gun_in_hand := Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-90), deg_to_rad(-90))), Vector3(0.0, 0.08, 0.03))
+## The rifle follows the right hand's position but always points where the
+## soldier faces, so the pistol-style aim clips read as holding a rifle.
+var _hand: BoneAttachment3D
 
 static var _anim_lib: AnimationLibrary
 static var _anim_lib_loaded := false
@@ -64,9 +65,10 @@ func setup(p_post: Vector3, radius: float, p_target: Player) -> void:
 	post = p_post
 	post_radius = radius
 	target = p_target
-	accuracy = Game.difficulty_value([0.28, 0.42, 0.55])
-	damage = Game.difficulty_value([8.0, 11.0, 14.0])
-	reaction_time = Game.difficulty_value([0.9, 0.55, 0.35])
+	accuracy = Game.difficulty_value([0.2, 0.3, 0.42])
+	damage = Game.difficulty_value([6.0, 8.0, 11.0])
+	reaction_time = Game.difficulty_value([1.1, 0.8, 0.5])
+	view_dist = Game.difficulty_value([38.0, 45.0, 55.0])
 	hp = Game.difficulty_value([80.0, 100.0, 120.0])
 
 
@@ -110,17 +112,18 @@ func _build_model() -> void:
 		inst.add_child(anim)
 		anim.add_animation_library("", lib)
 		_map_animations()
+		_dress(inst)
 		var skel: Skeleton3D = inst.find_child("GeneralSkeleton", true, false)
 		var gun := Assets.model("weapon_ak")
 		if skel and gun:
-			var hand := BoneAttachment3D.new()
-			hand.bone_name = "RightHand"
-			skel.add_child(hand)
+			_hand = BoneAttachment3D.new()
+			_hand.bone_name = "RightHand"
+			skel.add_child(_hand)
 			for n in gun.find_children("*", "Node3D", true, false):
 				if String(n.name) in ["Bullet", "BulletBox", "BulletFired", "Magazine"]:
 					(n as Node3D).visible = false
-			hand.add_child(gun)
-			gun.transform = gun_in_hand
+			model.add_child(gun)
+			gun.top_level = true
 			_gun_model = gun
 	else:
 		if inst:
@@ -176,6 +179,28 @@ func _greybox_body() -> void:
 	var gun := BoxMesh.new()
 	gun.size = Vector3(0.06, 0.1, 0.75)
 	add.call("gun", gun, Vector3(0.2, 0.5, -0.3), gear, torso)
+
+
+static var _suit: StandardMaterial3D
+
+
+## The base character is a bare body; give it a one-piece dark tactical suit
+## and balaclava look (keeps the original normal map for folds and muscles).
+func _dress(inst: Node3D) -> void:
+	if _suit == null:
+		_suit = StandardMaterial3D.new()
+		_suit.albedo_color = Color(0.16, 0.17, 0.14)
+		_suit.roughness = 0.92
+		var nrm := "res://assets/models/characters/quaternius_ubc/T_Superhero_Male_Normal.png"
+		if ResourceLoader.exists(nrm):
+			_suit.normal_enabled = true
+			_suit.normal_texture = load(nrm)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var n := String(mi.name)
+		if n == "Eyes" or n == "Eyebrows":
+			(mi as MeshInstance3D).visible = false
+		else:
+			(mi as MeshInstance3D).material_override = _suit
 
 
 static func animation_library() -> AnimationLibrary:
@@ -529,6 +554,20 @@ func _face(p: Vector3, delta: float, rate: float) -> void:
 		return
 	var want := atan2(-d.x, -d.z)
 	model.rotation.y = lerp_angle(model.rotation.y, want, minf(1.0, rate * delta))
+
+
+func _update_gun() -> void:
+	if _gun_model == null or _hand == null:
+		return
+	var fwd := -model.global_basis.z
+	var b := model.global_basis * Basis(Vector3.UP, PI * 0.5)
+	if dead:
+		b = _hand.global_basis * Basis(Vector3.UP, PI * 0.5)
+	_gun_model.global_transform = Transform3D(b, _hand.global_position - fwd * 0.12 + Vector3(0, -0.06, 0))
+
+
+func _process(_delta: float) -> void:
+	_update_gun()
 
 
 func _animate(delta: float) -> void:
