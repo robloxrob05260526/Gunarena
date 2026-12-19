@@ -11,7 +11,7 @@ var _diff_btn: Button
 var _best: Label
 
 const DIFF := ["新兵", "老兵", "精英"]
-const QUALITY := ["流暢", "均衡", "高畫質"]
+const QUALITY := ["流暢", "均衡", "高畫質", "極致（需重啟）"]
 
 
 func _ready() -> void:

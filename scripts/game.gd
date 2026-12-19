@@ -70,10 +70,37 @@ func _setup_input() -> void:
 		InputMap.action_add_event(action, j)
 
 
+const RENDER_OVERRIDE := "user://render_override.cfg"
+
+
 func set_setting(key: String, value) -> void:
 	settings[key] = value
 	save_settings()
+	if key == "quality":
+		_write_render_override()
 	settings_changed.emit()
+
+
+## "極致" quality runs the Forward+ renderer (ambient occlusion, indirect light,
+## reflections, volumetric fog). The renderer is picked at start-up, so the
+## choice is written to an override file read by project.godot and applies
+## after a restart.
+func _write_render_override() -> void:
+	var cfg := ConfigFile.new()
+	if settings.quality >= 3:
+		cfg.set_value("rendering", "renderer/rendering_method", "forward_plus")
+		cfg.set_value("rendering", "renderer/rendering_method.mobile", "forward_plus")
+		cfg.save(RENDER_OVERRIDE)
+	elif FileAccess.file_exists(RENDER_OVERRIDE):
+		DirAccess.remove_absolute(RENDER_OVERRIDE)
+
+
+func is_forward_plus() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+func needs_restart() -> bool:
+	return (settings.quality >= 3) != is_forward_plus()
 
 
 func load_settings() -> void:
@@ -111,21 +138,44 @@ func make_noise(pos: Vector3, radius: float) -> void:
 
 ## Applies the graphics preset to a match's environment and sun.
 func apply_graphics(env: Environment, sun: DirectionalLight3D) -> void:
-	var q: int = settings.quality
+	var q: int = mini(settings.quality, 3)
+	var fplus := is_forward_plus()
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = settings.render_scale
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
 	if env:
 		env.glow_enabled = q >= 1
-		env.ssao_enabled = q >= 2
 		env.fog_enabled = true
+		# effects only the Forward+ renderer draws
+		env.ssao_enabled = fplus
+		env.ssil_enabled = fplus
+		env.ssr_enabled = fplus
+		env.volumetric_fog_enabled = fplus
+		if fplus:
+			env.ssao_radius = 1.2
+			env.ssao_intensity = 2.2
+			env.ssao_light_affect = 0.15
+			env.ssil_radius = 4.0
+			env.ssil_intensity = 0.8
+			env.ssr_max_steps = 48
+			env.volumetric_fog_density = 0.0015
+			env.volumetric_fog_albedo = Color(0.85, 0.85, 0.82)
+			env.volumetric_fog_anisotropy = 0.6
+			env.volumetric_fog_length = 80.0
+			env.fog_density *= 0.35
 	if sun:
 		sun.shadow_enabled = true
-		sun.directional_shadow_max_distance = [35.0, 60.0, 90.0][q]
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true)
+		sun.directional_shadow_max_distance = [35.0, 60.0, 90.0, 120.0][q]
+		sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+			DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q]
+		sun.directional_shadow_blend_splits = q >= 2
+		sun.light_volumetric_fog_energy = 0.6
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 4096][q], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
 	AudioServer.set_bus_volume_db(0, linear_to_db(max(settings.master_volume, 0.0001)))
 
 

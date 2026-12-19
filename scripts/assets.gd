@@ -22,6 +22,11 @@ const MATERIALS := {
 	"wood": ["brown_planks_05", Color(0.55, 0.4, 0.25), 2.0],
 	"roof": ["corrugated_iron_02", Color(0.35, 0.37, 0.4), 2.5],
 	"rusty_roof": ["rusty_corrugated_iron", Color(0.45, 0.3, 0.2), 2.5],
+	"brick": ["painted_worn_brick", Color(0.6, 0.55, 0.5), 1.8],
+	"red_brick": ["large_red_bricks", Color(0.5, 0.3, 0.25), 1.0],
+	"plaster": ["painted_plaster_wall", Color(0.75, 0.73, 0.7), 3.0],
+	"pavers": ["concrete_pavers_02", Color(0.55, 0.55, 0.53), 3.0],
+	"shutter": ["painted_metal_shutter", Color(0.4, 0.42, 0.45), 3.0],
 	"water": ["", Color(0.05, 0.12, 0.15), 8.0],
 }
 

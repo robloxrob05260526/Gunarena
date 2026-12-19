@@ -2,6 +2,8 @@ extends Node3D
 ## Debug: builds only the level and saves views. godot res://tools/scenery.tscn -- --sky=160 --sun=-38,35
 
 func _ready() -> void:
+	if "--q3" in OS.get_cmdline_user_args():
+		Game.settings.quality = 3
 	var lvl := Level.new()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--sky="):
@@ -20,6 +22,8 @@ func _ready() -> void:
 		["yard", Vector3(8, 1.6, -14), Vector3(4, 1.5, -40)],
 		["warehouse", Vector3(-20, 1.6, 0), Vector3(-40, 2.0, -4)],
 		["office", Vector3(14, 1.6, 14), Vector3(32, 2.5, 4)],
+		["guard", Vector3(2, 1.7, 56), Vector3(12, 1.8, 48)],
+		["inside", Vector3(-24, 1.6, 6), Vector3(-40, 1.5, -6)],
 	]
 	var to_sun := lvl.sun.global_basis.z.normalized()
 	views.append(["sun", Vector3(0, 2, 0), Vector3(0, 2, 0) + to_sun * 10.0])

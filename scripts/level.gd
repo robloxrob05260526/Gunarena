@@ -34,6 +34,7 @@ func build() -> void:
 	_warehouse()
 	_office()
 	_container_yard()
+	_guard_house()
 	_plaza_and_parking()
 	_extraction_pads()
 	_decor()
@@ -91,10 +92,13 @@ func prop(model_name: String, pos: Vector3, fallback_size: Vector3, fallback: Ma
 
 ## Straight axis-aligned wall from a to b with door/window openings.
 ## Each opening: [centre distance from a, width, bottom, top].
-func wall(a: Vector3, b: Vector3, h: float, t: float, mat: Material, openings: Array = []) -> void:
+func wall(a: Vector3, b: Vector3, h: float, t: float, mat: Material, openings: Array = [], frames := true) -> void:
 	var length := a.distance_to(b)
 	var dir := (b - a).normalized()
 	var rot := 0.0 if absf(dir.x) > 0.5 else PI * 0.5
+	if frames:
+		for o in openings:
+			_opening_trim(a, dir, rot, t, o)
 	var pieces: Array = []  # [start, end, y0, y1]
 	var cursor := 0.0
 	openings.sort_custom(func(p, q): return p[0] < q[0])
@@ -118,6 +122,48 @@ func wall(a: Vector3, b: Vector3, h: float, t: float, mat: Material, openings: A
 		var mid: float = (p[0] + p[1]) * 0.5
 		var pos := a + dir * mid + Vector3(0, p[2] + hh * 0.5, 0)
 		box(pos, Vector3(l, hh, t), mat, rot)
+
+
+static var _glass: StandardMaterial3D
+static var _frame: StandardMaterial3D
+
+
+## Window: steel frame, mullion, sill and a reflective pane. Door: jambs and lintel.
+func _opening_trim(a: Vector3, dir: Vector3, rot: float, t: float, o: Array) -> void:
+	if _glass == null:
+		_glass = StandardMaterial3D.new()
+		_glass.albedo_color = Color(0.1, 0.13, 0.15, 0.45)
+		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glass.metallic = 0.8
+		_glass.roughness = 0.04
+		_glass.metallic_specular = 1.0
+		_frame = Assets.tinted("metal", Color(0.55, 0.57, 0.6)).duplicate()
+	var c: float = o[0]
+	var w: float = o[1]
+	var y0: float = o[2]
+	var y1: float = o[3]
+	var hgt := y1 - y0
+	var base := a + dir * c
+	var f := 0.07
+	var depth := t + 0.04
+	if y0 > 0.0:
+		var glass := MeshInstance3D.new()
+		var qm := BoxMesh.new()
+		qm.size = Vector3(w, hgt, 0.02)
+		glass.mesh = qm
+		glass.material_override = _glass
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glass.position = base + Vector3(0, y0 + hgt * 0.5, 0)
+		glass.rotation.y = rot
+		geo.add_child(glass)
+		box(base + Vector3(0, y0 - 0.04, 0), Vector3(w + 0.2, 0.08, depth + 0.1), _frame, rot, false)  # sill
+		box(base + Vector3(0, y1 - f * 0.5, 0), Vector3(w, f, depth), _frame, rot, false)
+		box(base + Vector3(0, y0 + f * 0.5, 0), Vector3(w, f, depth), _frame, rot, false)
+		box(base + Vector3(0, y0 + hgt * 0.5, 0), Vector3(0.05, hgt, depth * 0.6), _frame, rot, false)  # mullion
+	else:
+		box(base + Vector3(0, y1 + 0.06, 0), Vector3(w + 0.24, 0.12, depth), _frame, rot, false)  # lintel
+	for side in [-1.0, 1.0]:
+		box(base + dir * side * (w * 0.5 - f * 0.5) + Vector3(0, y0 + hgt * 0.5, 0), Vector3(f, hgt, depth), _frame, rot, false)
 
 
 ## Walkable ramp from `low` (ground end) to `high`, `width` wide.
@@ -175,6 +221,7 @@ func _lighting() -> void:
 	env.fog_density = 0.0022
 	env.fog_sky_affect = 0.3
 	env.fog_aerial_perspective = 0.4
+	env.fog_sun_scatter = 0.25
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.05
@@ -207,6 +254,14 @@ func _ground_and_bounds() -> void:
 	wall(Vector3(-HALF, 0, -HALF), Vector3(HALF, 0, -HALF), 4.0, 0.6, wallm)
 	wall(Vector3(-HALF, 0, HALF), Vector3(HALF, 0, HALF), 4.0, 0.6, wallm)
 	wall(Vector3(HALF, 0, -HALF), Vector3(HALF, 0, HALF), 4.0, 0.6, wallm)
+	var pil := Assets.material("concrete")
+	for i in 21:
+		var k := -HALF + i * 6.0
+		for pp in [Vector3(k, 2.1, -HALF), Vector3(k, 2.1, HALF), Vector3(HALF, 2.1, k)]:
+			box(pp, Vector3(0.9, 4.2, 0.9), pil, 0, false)
+	box(Vector3(0, 4.05, -HALF), Vector3(HALF * 2, 0.15, 0.8), pil, 0, false)
+	box(Vector3(0, 4.05, HALF), Vector3(HALF * 2, 0.15, 0.8), pil, 0, false)
+	box(Vector3(HALF, 4.05, 0), Vector3(0.8, 0.15, HALF * 2), pil, 0, false)
 	# quay edge: low curb, life buoys and an invisible wall
 	box(Vector3(-HALF + 0.3, 0.2, 0), Vector3(0.6, 0.4, HALF * 2), concrete)
 	for z in [-40.0, -12.0, 18.0, 44.0]:
@@ -283,10 +338,15 @@ func _warehouse() -> void:
 			geo.add_child(lamp)
 	_lamp(Vector3(-38, 7.5, 0))
 	_lamp(Vector3(-26, 7.5, 0))
+	_probe(Vector3((x0 + x1) * 0.5, h * 0.5, 0), Vector3(x1 - x0, h, z1 - z0))
+	# roller shutters half open above the big doors
+	var sh := Assets.material("shutter")
+	box(Vector3(x0 + 14.0, 4.5 + 0.9, z1 + 0.05), Vector3(4.5, 1.8, 0.08), sh, 0, false)
+	box(Vector3(x1 + 0.05, 4.8 + 0.8, 0), Vector3(5.0, 1.6, 0.08), sh, PI * 0.5, false)
 
 
 func _office() -> void:
-	var w := Assets.tinted("wall", Color(0.72, 0.76, 0.8))
+	var w := Assets.tinted("plaster", Color(0.92, 0.9, 0.86))
 	var c := Assets.material("concrete")
 	var x0 := 24.0
 	var x1 := 40.0
@@ -311,6 +371,7 @@ func _office() -> void:
 	box(Vector3(37.6, fh, -3.6), Vector3(3.2, 0.3, 2.6), c)
 	for p in [Vector3(27, 0, 2), Vector3(35, 0, 8), Vector3(28, fh + 0.15, 8)]:
 		crate_stack(p, 1)
+	_facade(x0, x1, z0, z1, fh)
 	prop("file_cabinet", Vector3(30, 0, 9.4), Vector3(0.6, 1.3, 0.6), Assets.material("metal"))
 	prop("utility_box", Vector3(40.4, 0, 2), Vector3(0.8, 1.6, 0.4), Assets.material("metal"), -PI * 0.5)
 	prop("utility_box_2", Vector3(23.6, 0, 1), Vector3(0.8, 1.6, 0.4), Assets.material("metal"), PI * 0.5)
@@ -321,6 +382,70 @@ func _office() -> void:
 		prop("trash", p, Vector3(0.7, 1.0, 0.7), Assets.material("metal"))
 	_lamp(Vector3(28, 3.1, 4))
 	_lamp(Vector3(36, 6.6, 4))
+	_probe(Vector3(32, fh * 0.5, 4), Vector3(x1 - x0, fh, z1 - z0))
+	_probe(Vector3(32, fh * 1.5, 4), Vector3(x1 - x0, fh, z1 - z0))
+
+
+## Office exterior detail: brick plinth, floor band, parapet, roof units, canopy.
+func _facade(x0: float, x1: float, z0: float, z1: float, fh: float) -> void:
+	var brick := Assets.material("red_brick")
+	var band := Assets.material("wall")
+	var cx := (x0 + x1) * 0.5
+	var cz := (z0 + z1) * 0.5
+	var wx := x1 - x0
+	var wz := z1 - z0
+	for side in [[Vector3(cx, 0, z0 - 0.2), Vector3(wx + 0.5, 0, 0.12)], [Vector3(cx, 0, z1 + 0.2), Vector3(wx + 0.5, 0, 0.12)],
+			[Vector3(x0 - 0.2, 0, cz), Vector3(0.12, 0, wz + 0.5)], [Vector3(x1 + 0.2, 0, cz), Vector3(0.12, 0, wz + 0.5)]]:
+		var p: Vector3 = side[0]
+		var sz: Vector3 = side[1]
+		box(p + Vector3(0, 0.45, 0), Vector3(sz.x, 0.9, sz.z), brick, 0, false)            # plinth (below windows)
+		box(p + Vector3(0, fh + 0.15, 0), Vector3(sz.x, 0.35, sz.z + 0.06), band, 0, false)  # floor band
+		box(p + Vector3(0, fh * 2 + 0.45, 0), Vector3(sz.x, 0.9, sz.z + 0.1), band, 0, false)  # parapet
+	for p in [Vector3(28, fh * 2 + 0.15, 7), Vector3(35, fh * 2 + 0.15, 1.5)]:
+		var ac := prop("aircon", p, Vector3(0.9, 0.7, 0.4), Assets.material("metal"), 0.0, false)
+		ac.position.y = p.y
+	# entrance canopy over the south door
+	box(Vector3(x0 + 8.0, 2.95, z1 + 0.9), Vector3(3.4, 0.14, 1.8), Assets.tinted("metal", Color(0.45, 0.47, 0.5)), 0, false)
+
+
+## Small brick guard house by the spawn road.
+func _guard_house() -> void:
+	var brick := Assets.material("red_brick")
+	var x0 := 9.0
+	var x1 := 15.0
+	var z0 := 46.0
+	var z1 := 51.0
+	var h := 3.2
+	wall(Vector3(x0, 0, z0), Vector3(x1, 0, z0), h, 0.25, brick, [[3.0, 1.8, 1.0, 2.2]])
+	wall(Vector3(x0, 0, z1), Vector3(x1, 0, z1), h, 0.25, brick, [[1.6, 1.0, 0.0, 2.2], [4.2, 1.4, 1.0, 2.2]])
+	wall(Vector3(x0, 0, z0), Vector3(x0, 0, z1), h, 0.25, brick, [[2.5, 1.4, 1.0, 2.2]])
+	wall(Vector3(x1, 0, z0), Vector3(x1, 0, z1), h, 0.25, brick)
+	box(Vector3((x0 + x1) * 0.5, h + 0.1, (z0 + z1) * 0.5), Vector3(x1 - x0 + 0.5, 0.2, z1 - z0 + 0.5), Assets.material("wall"))
+	box(Vector3((x0 + x1) * 0.5, h + 0.45, z0 - 0.2), Vector3(x1 - x0 + 0.5, 0.5, 0.15), Assets.material("wall"), 0, false)
+	box(Vector3((x0 + x1) * 0.5, h + 0.45, z1 + 0.2), Vector3(x1 - x0 + 0.5, 0.5, 0.15), Assets.material("wall"), 0, false)
+	box(Vector3((x0 + x1) * 0.5, 0.01, z1 + 3.0), Vector3(10, 0.02, 6), Assets.material("pavers"), 0, false)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3((x0 + x1) * 0.5, 2.6, (z0 + z1) * 0.5)
+	lamp.omni_range = 6.0
+	lamp.light_energy = 0.8
+	lamp.light_color = Color(1.0, 0.9, 0.75)
+	add_child(lamp)
+	_probe(Vector3((x0 + x1) * 0.5, h * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, h, z1 - z0))
+
+
+## Interior reflection probe: indoor surfaces stop picking up the bright sky.
+func _probe(center: Vector3, size: Vector3) -> void:
+	var rp := ReflectionProbe.new()
+	rp.position = center
+	rp.size = size + Vector3(0.6, 0.6, 0.6)
+	rp.interior = true
+	rp.box_projection = true
+	rp.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	rp.ambient_color = Color(0.42, 0.42, 0.44)
+	rp.ambient_color_energy = 0.55
+	rp.update_mode = ReflectionProbe.UPDATE_ONCE
+	rp.max_distance = 40.0
+	add_child(rp)
 
 
 func _container_yard() -> void:
@@ -426,7 +551,7 @@ func loot_crate(pos: Vector3, kind: String) -> void:
 
 
 func _decor() -> void:
-	var metal := Assets.tinted("metal", Color(0.95, 0.68, 0.18))
+	var metal := Assets.tinted("shutter", Color(1.1, 0.82, 0.32))
 	# gantry crane over the container yard (legs collide, beam is decor)
 	for x in [-24.0, 24.0]:
 		for z in [-52.0, -20.0]:
@@ -457,6 +582,27 @@ func _decor() -> void:
 			cs.shape = sh
 			body.add_child(cs)
 			geo.add_child(body)
+	# clutter along the perimeter walls: pallets of crates, drums, tyres, bags
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 26:
+		var side := i % 3
+		var k := rng.randf_range(-HALF + 6.0, HALF - 6.0)
+		var p := [Vector3(k, 0, -HALF + 1.4), Vector3(k, 0, HALF - 1.4), Vector3(HALF - 1.4, 0, k)][side] as Vector3
+		if p.distance_to(Vector3(0, 0, 52)) < 8.0 or (side == 1 and absf(p.x - 12.0) < 6.0):
+			continue
+		var pick := rng.randi() % 6
+		match pick:
+			0: crate_stack(p, 1 + rng.randi() % 2)
+			1:
+				prop("barrel", p, Vector3(0.6, 0.9, 0.6), Assets.material("rust"))
+				prop("barrel", p + Vector3(0.7, 0, 0.2), Vector3(0.6, 0.9, 0.6), Assets.material("rust"))
+			2:
+				prop("tyre", p, Vector3(0.7, 0.3, 0.7), Assets.material("metal"), rng.randf() * TAU, false)
+				prop("tyre", p + Vector3(0, 0.25, 0), Vector3(0.7, 0.3, 0.7), Assets.material("metal"), rng.randf() * TAU, false)
+			3: prop("trashbag", p, Vector3(0.6, 0.5, 0.6), Assets.material("wood"), rng.randf() * TAU, false)
+			4: prop("generator", p, Vector3(1, 0.8, 0.6), Assets.material("metal"), rng.randf() * TAU)
+			5: prop("cement", p, Vector3(0.8, 0.3, 0.5), Assets.material("wood"), rng.randf() * TAU)
 	# light poles
 	for p in [Vector3(-10, 0, 40), Vector3(10, 0, 40), Vector3(-10, 0, -4), Vector3(18, 0, -4), Vector3(36, 0, -30)]:
 		prop("street_lamp", p, Vector3(0.3, 7.0, 0.3), Assets.material("metal"), 0.0, true)
