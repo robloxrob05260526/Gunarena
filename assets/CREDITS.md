@@ -77,3 +77,9 @@ All are real recordings unless noted.
 | ambience/seagull_01-05.ogg | Single seagull calls | Rango Mango | https://opengameart.org/content/solo-seagull-sound-effects | CC0 |
 | ambience/outdoor_wind_loop.ogg | Outdoor ambience recording, loop | Kresiek The Furry | https://opengameart.org/content/amb-outside-1 | CC0 |
 | ui/ui_*.wav | UI clicks, rollovers, switches ("all organic sounds") | Kenney | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 |
+
+## Fonts — `fonts/`
+| File | Source | License |
+|---|---|---|
+| NotoSansTC-Bold.otf | https://github.com/notofonts/noto-cjk | SIL Open Font License 1.1 (`OFL-NotoSansCJK.txt`) |
+| Rajdhani-Bold.ttf, Rajdhani-SemiBold.ttf | https://github.com/google/fonts/tree/main/ofl/rajdhani | SIL Open Font License 1.1 (`OFL-Rajdhani.txt`) |
