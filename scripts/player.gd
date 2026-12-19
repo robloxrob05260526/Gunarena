@@ -40,7 +40,10 @@ var crouch_t := 0.0
 var lean := 0.0
 var sprinting := false
 var healing := 0.0
-var recoil_accum := 0.0
+var recoil_accum := 0.0          # vertical kick not yet pulled down or recovered
+var recoil_accum_h := 0.0
+var _recoil_pending := Vector2.ZERO  # kick still being applied (x yaw, y pitch)
+var _recover_wait := 0.0
 var shake := 0.0
 var interact_target: Node = null
 var backpack: Array = []
@@ -63,6 +66,7 @@ var touch_move := Vector2.ZERO
 var touch_sprint := false
 var touch_fire := false
 var touch_aim := false
+var touch_lean := 0.0
 var look_delta := Vector2.ZERO  # degrees, consumed every frame
 
 var _bob := 0.0
@@ -198,10 +202,27 @@ func _look(delta: float) -> void:
 	# pulling down against recoil cancels pending recovery
 	if d.y > 0.0:
 		recoil_accum = maxf(0.0, recoil_accum - d.y)
-	if not is_firing() and recoil_accum > 0.0:
-		var r := minf(recoil_accum, (recoil_accum * weapons.recover_rate() + 0.6) * delta)
-		recoil_accum -= r
-		pitch -= r
+	if d.x != 0.0 and signf(d.x) != signf(recoil_accum_h):
+		recoil_accum_h = move_toward(recoil_accum_h, 0.0, absf(d.x))
+	# kick is spread over a few frames so it reads as a snap, not a teleport
+	if _recoil_pending.length() > 0.0001:
+		var k := 1.0 - exp(-delta * 40.0)
+		var step := _recoil_pending * k
+		_recoil_pending -= step
+		pitch = clampf(pitch + step.y, -88.0, 88.0)
+		rotate_y(deg_to_rad(-step.x))
+	# after the trigger is released the sights drift back to where the burst began
+	_recover_wait -= delta
+	if not weapons.firing_now and _recover_wait <= 0.0:
+		var rate := weapons.recover_rate()
+		if recoil_accum > 0.0:
+			var r := minf(recoil_accum, (recoil_accum * rate + 0.8) * delta)
+			recoil_accum -= r
+			pitch -= r
+		if absf(recoil_accum_h) > 0.0:
+			var rh := minf(absf(recoil_accum_h), (absf(recoil_accum_h) * rate * 0.7 + 0.3) * delta) * signf(recoil_accum_h)
+			recoil_accum_h -= rh
+			rotate_y(deg_to_rad(rh))
 	# visual punch spring
 	var steps := ceili(delta / 0.008)
 	var h := delta / steps
@@ -253,11 +274,13 @@ func _update_assist(delta: float) -> void:
 		assist_target = e
 
 
+## v = degrees up, h = degrees right.
 func add_recoil(v: float, h: float) -> void:
-	pitch = clampf(pitch + v, -88.0, 88.0)
+	_recoil_pending += Vector2(h, v)
 	recoil_accum += v
-	rotate_y(deg_to_rad(h))
-	_punch_vel += Vector2(randf_range(-0.6, 0.6) * v, v * 1.6) * 22.0
+	recoil_accum_h += h
+	_recover_wait = 0.09
+	_punch_vel += Vector2(randf_range(-0.6, 0.6) * v, v * 1.4) * 22.0
 
 
 func _move(delta: float) -> void:
@@ -268,7 +291,7 @@ func _move(delta: float) -> void:
 	if touch_move.length() > 0.05:
 		input = touch_move
 	input = input.limit_length(1.0)
-	var want_sprint := (Input.is_action_pressed("sprint") or touch_sprint) and input.y < -0.5 and not is_aiming() and healing <= 0.0
+	var want_sprint := (Input.is_action_pressed("sprint") or touch_sprint) and input.y < -0.5 and not is_aiming() and not is_firing() and healing <= 0.0
 	if want_sprint and crouching:
 		toggle_crouch()
 	sprinting = want_sprint and stamina > 1.0 and is_on_floor()
@@ -278,7 +301,9 @@ func _move(delta: float) -> void:
 		speed = SPRINT
 	elif crouching:
 		speed = CROUCH
-	speed *= lerpf(1.0, 0.6, weapons.ads) * weapons.move_mult()
+	speed *= lerpf(1.0, 0.72, weapons.ads) * weapons.move_mult()
+	if weapons.firing_now:
+		speed *= 0.88
 	if healing > 0.0:
 		speed *= 0.5
 	var dir := (global_basis * Vector3(input.x, 0, input.y))
@@ -307,6 +332,8 @@ func _move(delta: float) -> void:
 	# camera bob, lean, shake
 	var bob_amt := clampf(hs / SPRINT, 0.0, 1.0) * (1.0 - weapons.ads * 0.8)
 	var lean_in := Input.get_axis("lean_left", "lean_right")
+	if lean_in == 0.0:
+		lean_in = touch_lean
 	if lean_in != 0.0 and _lean_blocked(lean_in):
 		lean_in = 0.0
 	lean = lerpf(lean, lean_in, minf(1.0, 10.0 * delta))

@@ -1,7 +1,8 @@
 extends CanvasLayer
 class_name TouchControls
 ## Phone controls in the style of mobile shooters:
-## floating move stick on the left (push to the top edge to sprint),
+## floating move stick on the left (push to the top edge to sprint; firing
+## always wins over sprinting, so you can shoot while moving),
 ## drag anywhere on the right to look, fire buttons on both sides that also
 ## turn the camera while held, and action buttons around the right thumb.
 
@@ -43,6 +44,9 @@ func _layout() -> void:
 		"grenade": {"pos": br.call(470, 250), "r": 46.0, "label": "手雷"},
 		"heal": {"pos": br.call(500, 110), "r": 46.0, "label": "治療"},
 		"swap": {"pos": Vector2(s.x * 0.5, s.y - 70), "r": 54.0, "label": "換槍"},
+		"mode": {"pos": Vector2(s.x * 0.5 + 125, s.y - 62), "r": 40.0, "label": "模式"},
+		"lean_l": {"pos": Vector2(90, s.y * 0.27), "r": 42.0, "label": "左探"},
+		"lean_r": {"pos": Vector2(210, s.y * 0.27), "r": 42.0, "label": "右探"},
 		"pause": {"pos": Vector2(s.x - 70, 70), "r": 40.0, "label": "Ⅱ"},
 	}
 	if Game.settings.left_fire_button:
@@ -150,6 +154,14 @@ func _press(id: String, down: bool) -> void:
 		"swap":
 			if down:
 				player.weapons.next_weapon()
+		"mode":
+			if down:
+				player.weapons.toggle_mode()
+		"lean_l", "lean_r":
+			# tap to lean, tap again (or the other side) to stand straight
+			if down:
+				var want := -1.0 if id == "lean_l" else 1.0
+				player.touch_lean = 0.0 if player.touch_lean == want else want
 		"interact":
 			if down:
 				player.interact()
@@ -194,7 +206,8 @@ func _draw_pad() -> void:
 		pad.draw_string(font, base + Vector2(-40, -STICK_R - 24), "衝刺", HORIZONTAL_ALIGNMENT_CENTER, 80, 26, UiKit.ACCENT)
 	for id in buttons:
 		var b: Dictionary = buttons[id]
-		var held: bool = _pressed.get(id, false) or (id == "aim" and player.touch_aim)
+		var held: bool = _pressed.get(id, false) or (id == "aim" and player.touch_aim) \
+			or (id == "lean_l" and player.touch_lean < 0.0) or (id == "lean_r" and player.touch_lean > 0.0)
 		var fill := Color(UiKit.ACCENT, 0.55) if held else Color(0, 0, 0, 0.32)
 		if id.begins_with("fire"):
 			fill = Color(0.85, 0.25, 0.2, 0.7 if held else 0.42)
@@ -203,5 +216,7 @@ func _draw_pad() -> void:
 		var label: String = b.label
 		if id == "swap":
 			label = player.weapons.def().name.split(" ")[0]
+		elif id == "mode":
+			label = player.weapons.mode_name()
 		var fs := 26 if b.r > 50 else 22
 		pad.draw_string(font, b.pos + Vector2(-b.r, fs * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, b.r * 2.0, fs, Color(1, 1, 1, 0.92))

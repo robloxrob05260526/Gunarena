@@ -5,6 +5,7 @@ class_name WeaponManager
 
 signal hit_confirmed(head: bool, killed: bool)
 signal weapon_changed
+signal bullet_landed(pos: Vector3)  # every bullet that hit something (tests, effects)
 
 var player: Player
 var defs: Array = WeaponDefs.LIST
@@ -35,10 +36,13 @@ var _reload_sounds := []
 var _auto_t := 0.0
 var _burst := 0
 var _since_shot := 0.0
+var _side_kick := 0.0
 
-## Horizontal recoil pattern per shot (multiplied by recoil_h); learnable like real sprays.
-const PATTERN_H := [0.0, 0.3, 0.5, 0.2, -0.4, -0.7, -0.5, 0.2, 0.6, 0.9, 0.5, -0.2, -0.6, -0.9, -0.4, 0.3]
 var _auto_on := false
+var raise_left := 0.0      # bringing the gun up out of a sprint
+var _was_sprinting := false
+var firing_now := false    # trigger held and the gun is shooting (player slows a little)
+const GRAVITY := 9.81
 
 const SWITCH_TIME := 0.45
 
@@ -207,12 +211,15 @@ func current_spread() -> float:
 	var d := def()
 	var s: float = lerpf(d.hip_spread, d.ads_spread, ads)
 	var hs := Vector2(player.velocity.x, player.velocity.z).length()
-	s += clampf(hs / Player.WALK, 0.0, 1.5) * d.move_spread * (1.0 - ads * 0.6)
-	s += bloom * (1.0 - ads * 0.7)
+	s += clampf(hs / Player.WALK, 0.0, 1.4) * lerpf(d.hip_move, d.ads_move, ads)
+	s += bloom * lerpf(1.0, 0.3, ads)
 	if not player.is_on_floor():
-		s += 4.0
+		s += lerpf(5.0, 2.5, ads)
 	if player.crouching:
-		s *= 0.75
+		s *= 0.8
+	# first aimed shot after a pause goes where the sights are
+	if ads > 0.9 and _since_shot > 0.35:
+		s *= 0.25
 	return s
 
 
@@ -288,16 +295,22 @@ func _process(delta: float) -> void:
 	bloom = maxf(0.0, bloom - delta * 3.0)
 	_handle_keys()
 	var d := def()
+	# leaving a sprint: the gun takes a moment to come up before it can fire
+	if _was_sprinting and not player.sprinting:
+		raise_left = float(d.get("sprint_to_fire", 0.18))
+	_was_sprinting = player.sprinting
+	raise_left = maxf(0.0, raise_left - delta)
 	var want_ads := player.is_aiming() and not player.sprinting and not busy()
 	ads = move_toward(ads, 1.0 if want_ads else 0.0, delta / float(d.ads_time))
 	_update_reload(delta)
 	_update_auto_fire(delta)
 	var firing := (player.is_firing() or _auto_on) and not player.sprinting
+	firing_now = firing and not busy() and slot().ammo > 0
 	if firing:
 		var auto: bool = d.modes[slot().mode] == "auto"
-		if cooldown <= 0.0 and not busy() and (auto or trigger_released):
+		if cooldown <= 0.0 and not busy() and raise_left <= 0.0 and (auto or trigger_released):
 			_fire()
-		trigger_released = false
+			trigger_released = false
 	else:
 		trigger_released = true
 	_animate(delta)
@@ -360,42 +373,26 @@ func _fire() -> void:
 	cooldown = 60.0 / float(d.rpm)
 	shots_fired += 1
 	var cam := player.camera
-	var space := get_world_3d().direct_space_state
 	var spread := current_spread()
 	var fx := Fx.get_fx(self)
 	var muzzle_pos: Vector3 = s.muzzle.global_position
 	for i in int(d.pellets):
-		var dir := _spread_dir(cam.global_basis, spread)
-		var from := cam.global_position
-		var to := from + dir * float(d.range)
-		var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4, [player.get_rid()])
-		var hit := space.intersect_ray(q)
-		var end := to
-		if not hit.is_empty():
-			end = hit.position
-			var dist := from.distance_to(end)
-			var fall := clampf((dist - d.falloff_start) / (d.falloff_end - d.falloff_start), 0.0, 1.0)
-			var dmg: float = d.damage * lerpf(1.0, d.falloff_min, fall)
-			if hit.collider.has_method("take_hit"):
-				var r: Dictionary = hit.collider.take_hit(dmg, hit.position, dir, d.head_mult, player)
-				shots_hit += 1
-				hit_confirmed.emit(r.head, r.killed)
-				if fx:
-					fx.blood(hit.position, -dir)
-			elif fx:
-				fx.impact(hit.position, hit.normal, hit.collider)
-		if fx:
-			fx.tracer(muzzle_pos, end)
+		_shoot_bullet(cam.global_position, _spread_dir(cam.global_basis, spread), muzzle_pos, fx)
 	bloom = minf(bloom + float(d.bloom), float(d.bloom_max))
-	var stance := (0.8 if player.crouching else 1.0) * lerpf(1.0, 0.72, ads)
-	var climb := 1.0 + minf(_burst, 10) * 0.05
-	var rv: float = d.recoil_v * stance * climb
-	var rh: float = d.recoil_h * stance * (PATTERN_H[_burst % PATTERN_H.size()] + randf_range(-0.2, 0.2))
-	player.add_recoil(rv * randf_range(0.92, 1.05), rh)
-	player.shake = minf(0.35, player.shake + rv * 0.04)
+	# recoil: stance and aiming steady the gun, the first shot kicks harder
+	var stance := (0.8 if player.crouching else 1.0) * lerpf(1.0, 0.75, ads)
+	var first := float(d.get("recoil_first", 1.0)) if _burst == 0 else 1.0
+	# first rounds kick hardest, then the spray settles into a steadier climb
+	var climb := lerpf(1.0, float(d.get("recoil_settle", 0.55)), clampf((_burst - 3) / 5.0, 0.0, 1.0))
+	var pattern: Array = d.get("pattern_h", [0.0])
+	var rv: float = d.recoil_v * stance * first * climb * randf_range(0.93, 1.05)
+	var rh: float = d.recoil_h * stance * (float(pattern[_burst % pattern.size()]) + randf_range(-0.25, 0.25))
+	player.add_recoil(rv, rh)
+	player.shake = minf(0.3, player.shake + rv * 0.03 * float(d.get("kick", 1.0)))
 	_burst += 1
 	_since_shot = 0.0
-	_kick_vel += 9.0 + rv * 3.0
+	_kick_vel += (8.0 + rv * 2.5) * float(d.get("kick", 1.0)) * lerpf(1.0, 0.6, ads)
+	_side_kick = randf_range(-1.0, 1.0)
 	_flash_t = 0.05
 	_flash_mesh.global_position = muzzle_pos
 	_flash_mesh.rotation.z = randf() * TAU
@@ -408,6 +405,64 @@ func _fire() -> void:
 	weapon_changed.emit()
 	if s.ammo == 0 and s.reserve > 0:
 		get_tree().create_timer(0.3).timeout.connect(reload)
+
+
+## One bullet: flies at the weapon's muzzle velocity with gravity drop,
+## traced in short segments; damage and hit markers arrive after the travel time.
+func _shoot_bullet(from: Vector3, dir: Vector3, muzzle_pos: Vector3, fx: Fx) -> void:
+	var d := def()
+	var v: float = d.get("velocity", 800.0)
+	var zero: float = d.get("zero", 50.0)
+	# sights are zeroed: tilt the barrel up so the bullet crosses the line at `zero` metres
+	var lift := 0.5 * GRAVITY * pow(zero / v, 2) / zero
+	var vel := (dir + Vector3.UP * lift).normalized() * v
+	var pos := from
+	var space := get_world_3d().direct_space_state
+	var travelled := 0.0
+	var t_total := 0.0
+	var step := 0.05  # seconds per segment
+	var hit := {}
+	while travelled < float(d.range):
+		var nxt := pos + vel * step
+		nxt.y -= 0.5 * GRAVITY * step * step
+		var q := PhysicsRayQueryParameters3D.create(pos, nxt, 1 | 4, [player.get_rid()])
+		hit = space.intersect_ray(q)
+		if not hit.is_empty():
+			var seg := pos.distance_to(hit.position)
+			t_total += step * seg / maxf(pos.distance_to(nxt), 0.001)
+			travelled += seg
+			break
+		travelled += pos.distance_to(nxt)
+		t_total += step
+		vel.y -= GRAVITY * step
+		pos = nxt
+	var end: Vector3 = pos if hit.is_empty() else hit.position
+	if fx:
+		fx.tracer(muzzle_pos, end)
+	if hit.is_empty():
+		return
+	var fall := clampf((travelled - d.falloff_start) / (d.falloff_end - d.falloff_start), 0.0, 1.0)
+	var dmg: float = d.damage * lerpf(1.0, d.falloff_min, fall)
+	var collider: Object = hit.collider
+	var hp: Vector3 = hit.position
+	var hn: Vector3 = hit.normal
+	var head_mult: float = d.head_mult
+	var apply := func() -> void:
+		if not is_instance_valid(collider) or player == null:
+			return
+		bullet_landed.emit(hp)
+		if collider.has_method("take_hit"):
+			var r: Dictionary = collider.take_hit(dmg, hp, dir, head_mult, player)
+			shots_hit += 1
+			hit_confirmed.emit(r.head, r.killed)
+			if fx:
+				fx.blood(hp, -dir)
+		elif fx:
+			fx.impact(hp, hn, collider)
+	if t_total < 0.03:
+		apply.call()
+	else:
+		get_tree().create_timer(t_total).timeout.connect(apply)
 
 
 func _spread_dir(basis: Basis, spread_deg: float) -> Vector3:
@@ -438,6 +493,12 @@ func _animate(delta: float) -> void:
 	rot += Vector3(_sway.y, _sway.x, 0) * (1.0 - ads * 0.85)
 	pos.z += _kick * 0.05
 	rot.x += _kick * 0.08 * (1.0 - ads * 0.5)
+	rot.z += _kick * 0.04 * _side_kick * (1.0 - ads * 0.7)
+	pos.x += _kick * 0.006 * _side_kick
+	if raise_left > 0.0:
+		var rk := raise_left / float(d.get("sprint_to_fire", 0.18))
+		pos += Vector3(-0.04, -0.04, 0.04) * rk
+		rot += Vector3(-0.2, 0.45, 0.1) * rk
 	pos.y -= _land * 0.04
 	# breathing sway and strafe tilt
 	var tt := Time.get_ticks_msec() * 0.001

@@ -7,6 +7,10 @@ var current: Match
 
 func _ready() -> void:
 	get_tree().root.content_scale_factor = 1.0
+	if "--guntest" in OS.get_cmdline_user_args():
+		var g: Node = load("res://tools/guntest.gd").new()
+		add_child(g)
+		return
 	if "--autotest" in OS.get_cmdline_user_args():
 		var t: Node = load("res://tools/autotest.gd").new()
 		add_child(t)

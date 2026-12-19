@@ -229,6 +229,8 @@ func take_hit(dmg: float, pos: Vector3, dir: Vector3, head_mult: float, attacker
 	var head := pos.y > head_y
 	if head:
 		dmg *= head_mult
+	elif pos.y < global_position.y + (0.5 if crouched else 0.85):
+		dmg *= 0.75  # legs
 	hp -= dmg
 	hurt_t = 0.15
 	fire_cd = maxf(fire_cd, 0.3)  # flinch: being hit delays return fire
