@@ -40,7 +40,7 @@ func _setup_input() -> void:
 		"move_forward": [KEY_W], "move_back": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C, KEY_CTRL],
 		"lean_left": [KEY_Q], "lean_right": [KEY_E], "reload": [KEY_R], "interact": [KEY_F],
-		"grenade": [KEY_G], "heal": [KEY_H], "fire_mode": [KEY_B],
+		"grenade": [KEY_G], "heal": [KEY_H], "fire_mode": [KEY_B], "inventory": [KEY_I], "ammo_type": [KEY_T],
 		"weapon_1": [KEY_1], "weapon_2": [KEY_2], "weapon_3": [KEY_3], "weapon_next": [KEY_TAB],
 		"pause": [KEY_ESCAPE, KEY_P],
 	}

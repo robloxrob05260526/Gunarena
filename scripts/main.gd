@@ -11,6 +11,9 @@ func _ready() -> void:
 		var g: Node = load("res://tools/guntest.gd").new()
 		add_child(g)
 		return
+	if "--hubtest" in OS.get_cmdline_user_args():
+		add_child(load("res://tools/hubtest.gd").new())
+		return
 	if "--autotest" in OS.get_cmdline_user_args():
 		var t: Node = load("res://tools/autotest.gd").new()
 		add_child(t)

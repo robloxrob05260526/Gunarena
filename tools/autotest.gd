@@ -39,7 +39,7 @@ func _ready() -> void:
 			await get_tree().create_timer(0.3).timeout
 			p.start_search(c)
 			await get_tree().create_timer(c.search_time + 0.5).timeout
-			print("AUTOTEST loot backpack=", p.backpack.size(), " value=", p.backpack_value())
+			print("AUTOTEST loot pack=", p.pack.items.size(), " value=", p.backpack_value())
 			_shot("loot")
 			break
 	p.global_position = m.level.player_spawn.origin

@@ -46,6 +46,15 @@ var reaction_time := 0.55
 var walk_speed := 1.8
 var run_speed := 4.3
 
+## gear: armour / helmet level and durability, bullet level, carried gun
+var armor_lv := 0
+var armor_dur := 0.0
+var helmet_lv := 0
+var helmet_dur := 0.0
+var ammo_lv := 1
+var gun_key := "k47"
+var elite := false
+
 ## The rifle follows the right hand's position but always points where the
 ## soldier faces, so the pistol-style aim clips read as holding a rifle.
 var _hand: BoneAttachment3D
@@ -69,7 +78,45 @@ func setup(p_post: Vector3, radius: float, p_target: Player) -> void:
 	damage = Game.difficulty_value([6.0, 8.0, 11.0])
 	reaction_time = Game.difficulty_value([1.1, 0.8, 0.5])
 	view_dist = Game.difficulty_value([38.0, 45.0, 55.0])
-	hp = Game.difficulty_value([80.0, 100.0, 120.0])
+	hp = 100.0
+	_roll_gear()
+
+
+## Better armour and ammo on higher difficulty; a few elites carry top gear.
+func _roll_gear() -> void:
+	var base: float = Game.difficulty_value([0.6, 1.5, 2.4])
+	elite = randf() < Game.difficulty_value([0.05, 0.1, 0.18])
+	if elite:
+		base += 1.5
+	var cap: int = Game.difficulty_value([3, 4, 6])
+	armor_lv = clampi(roundi(base + randf_range(-1.3, 1.3)), 0, cap)
+	helmet_lv = clampi(roundi(base + randf_range(-1.5, 1.2)), 0, cap)
+	ammo_lv = clampi(roundi(base + randf_range(-0.8, 0.8)), 1, cap)
+	armor_dur = float(Items.DEF["a%d" % armor_lv].dur) if armor_lv > 0 else 0.0
+	helmet_dur = float(Items.DEF["h%d" % helmet_lv].dur) if helmet_lv > 0 else 0.0
+	gun_key = "k47" if randf() < 0.6 else "ar"
+	if elite and randf() < 0.3:
+		gun_key = "s98"
+
+
+## What the soldier leaves behind: gun, its ammo, maybe the armour.
+func drops() -> Array:
+	var out := []
+	var gun := Items.make(gun_key)
+	var cal: String = Items.DEF[gun_key].cal
+	gun.lm = randi_range(0, 20 if gun_key != "s98" else 4)
+	gun.amT = ammo_lv
+	out.append(gun)
+	out.append(Items.make_ammo(cal, ammo_lv, randi_range(12, 40)))
+	if armor_lv > 0 and randf() < 0.35:
+		var a := Items.make("a%d" % armor_lv)
+		a.dur = maxf(2.0, roundf(armor_dur))
+		out.append(a)
+	if helmet_lv > 0 and randf() < 0.3:
+		var h := Items.make("h%d" % helmet_lv)
+		h.dur = maxf(2.0, roundf(helmet_dur))
+		out.append(h)
+	return out
 
 
 func _ready() -> void:
@@ -114,7 +161,7 @@ func _build_model() -> void:
 		_map_animations()
 		_dress(inst)
 		var skel: Skeleton3D = inst.find_child("GeneralSkeleton", true, false)
-		var gun := Assets.model("tp_ak" if randf() < 0.6 else "tp_ar")
+		var gun := Assets.model("tp_ar" if gun_key == "ar" else "tp_ak")
 		if skel and gun:
 			_hand = BoneAttachment3D.new()
 			_hand.bone_name = "RightHand"
@@ -222,15 +269,28 @@ func _play(key: String, blend := 0.2) -> void:
 
 
 # ---------------------------------------------------------------- damage
-func take_hit(dmg: float, pos: Vector3, dir: Vector3, head_mult: float, attacker: Node) -> Dictionary:
+func take_hit(dmg: float, pos: Vector3, dir: Vector3, head_mult: float, attacker: Node, ammo := 0) -> Dictionary:
 	if dead:
 		return {"head": false, "killed": false}
 	var head_y := global_position.y + (1.15 if crouched else 1.5)
 	var head := pos.y > head_y
+	var legs := not head and pos.y < global_position.y + (0.5 if crouched else 0.85)
 	if head:
 		dmg *= head_mult
-	elif pos.y < global_position.y + (0.5 if crouched else 0.85):
-		dmg *= 0.75  # legs
+	elif legs:
+		dmg *= 0.75
+	# armour only covers head (helmet) and torso; grenades (ammo 0) ignore it
+	if ammo > 0 and not legs:
+		var lv := helmet_lv if head else armor_lv
+		var dur := helmet_dur if head else armor_dur
+		if lv > 0 and dur > 0.0:
+			var mx := float(Items.DEF[("h%d" if head else "a%d") % lv].dur)
+			var r := Items.armor_hit(dmg, ammo, lv, dur, mx)
+			dmg = r[0]
+			if head:
+				helmet_dur = maxf(0.0, helmet_dur - r[1])
+			else:
+				armor_dur = maxf(0.0, armor_dur - r[1])
 	hp -= dmg
 	hurt_t = 0.15
 	fire_cd = maxf(fire_cd, 0.3)  # flinch: being hit delays return fire
@@ -448,7 +508,7 @@ func _shoot() -> void:
 	if not res.is_empty():
 		stop = res.position
 		if res.collider == target:
-			target.take_damage(damage, global_position)
+			target.take_damage(damage, global_position, randf() < 0.12, ammo_lv)
 		elif fx:
 			fx.impact(res.position, res.normal, res.collider)
 	if fx:

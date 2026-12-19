@@ -16,8 +16,9 @@ var sun: DirectionalLight3D
 var player_spawn := Transform3D(Basis(), Vector3(0, 0.1, 52))
 var loot_spots: Array = []         # [position, kind]
 var extract_points: Array = [
-	{"name": "直升機坪", "pos": Vector3(44, 0, -46)},
+	{"name": "直升機坪", "pos": Vector3(44, 0, -46), "open_at": 240.0},
 	{"name": "碼頭快艇", "pos": Vector3(-55, 0, -30)},
+	{"name": "東側貨運閘門", "pos": Vector3(52, 0, 42), "cost": 12000},
 ]
 var enemy_posts: Array = []        # [{pos, count, radius}]
 var reinforcement_points: Array[Vector3] = []

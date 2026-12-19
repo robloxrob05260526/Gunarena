@@ -265,10 +265,12 @@ func _process(delta: float) -> void:
 	ammo_lbl.text = str(s.ammo)
 	ammo_lbl.add_theme_color_override("font_color", RED if s.ammo <= int(w.def().mag * 0.25) else INK)
 	reserve_lbl.text = "/ %d" % s.reserve
-	weapon_lbl.text = "%s  ·  %s" % [w.def().name, w.mode_name()]
+	var am: Dictionary = Items.DEF[Items.ammo_key(s.cal, clampi(s.lv, 1, 6))]
+	weapon_lbl.text = "%s  ·  %s  ·  %s" % [w.def().name, w.mode_name(), am.sn]
+	weapon_lbl.add_theme_color_override("font_color", Items.RARITY_COLORS[am.r].lightened(0.25))
 	var prompt := ""
-	if p.searching:
-		prompt = "%s… %.1f" % [p.searching.prompt, maxf(p.search_left, 0.0)]
+	if p.ui_open:
+		prompt = ""
 	elif p.interact_target and is_instance_valid(p.interact_target):
 		prompt = ("" if Game.is_touch else "[F] ") + p.interact_target.prompt
 	elif p.healing > 0.0:
@@ -326,16 +328,11 @@ func _draw_hud() -> void:
 		c.draw_rect(r, Color(0, 0, 0, 0.5))
 		c.draw_rect(Rect2(r.position, Vector2(bw * clampf(_extract, 0, 1), r.size.y)), ACCENT)
 		c.draw_string(get_theme_default_font(), Vector2(center.x - bw * 0.5, 180), "撤離中　%.1f 秒" % maxf(_extract_secs, 0.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
-	if p.searching:
-		var sw := 300.0
-		var sr := Rect2(center.x - sw * 0.5, center.y + 150, sw, 8)
-		c.draw_rect(sr, Color(0, 0, 0, 0.5))
-		c.draw_rect(Rect2(sr.position, Vector2(sw * (1.0 - p.search_left / p.search_total), 8)), INK)
 	# raid clock and backpack
 	var tl := maxf(m.time_left, 0.0)
 	c.draw_string(num_font, Vector2(center.x - 60, 112), "%02d:%02d" % [int(tl) / 60, int(tl) % 60], HORIZONTAL_ALIGNMENT_CENTER, 120, 32, RED if tl < 120.0 else INK)
-	var bag := "背包 ¥%s　%d/%d" % [money(p.backpack_value()), p.backpack.size(), Player.BACKPACK_SLOTS]
-	c.draw_string(get_theme_default_font(), Vector2(40, 150), bag, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
+	var bag := "背包 ¥%s　%d/%d 格" % [money(Items.grid_value(p.pack)), Items.grid_cells(p.pack), p.pack.w * p.pack.h]
+	c.draw_string(get_theme_default_font(), Vector2(40, 182), bag, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
 	# stamina
 	if p.stamina < 99.0:
 		c.draw_rect(Rect2(center.x - 60, size.y - 30, 120 * p.stamina / 100.0, 4), Color(1, 1, 1, 0.6))
@@ -378,12 +375,20 @@ func _draw_vitals(c: Control, size: Vector2) -> void:
 	var bw := 360.0
 	c.draw_rect(Rect2(x, y, bw, 16), Color(0, 0, 0, 0.45))
 	c.draw_rect(Rect2(x, y, bw * p.hp / 100.0, 16), RED if p.hp < 35.0 else INK)
-	c.draw_rect(Rect2(x, y - 14, bw, 7), Color(0, 0, 0, 0.45))
-	c.draw_rect(Rect2(x, y - 14, bw * p.armor / 60.0, 7), Color(0.45, 0.7, 0.95))
+	# helmet and armour durability, coloured by level
+	var gy := y - 14.0
+	for g in [p.armor, p.helmet]:
+		if g == null:
+			continue
+		var gd: Dictionary = Items.DEF[g.k]
+		c.draw_rect(Rect2(x, gy, bw, 7), Color(0, 0, 0, 0.45))
+		c.draw_rect(Rect2(x, gy, bw * float(g.dur) / float(gd.dur), 7), Items.RARITY_COLORS[gd.r].lightened(0.2))
+		c.draw_string(num_font, Vector2(x + bw + 10, gy + 9), ("頭" if gd.t == "helmet" else "甲") + str(gd.lv), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, DIM)
+		gy -= 13.0
 	c.draw_string(num_font, Vector2(x, y + 50), "%d" % ceili(p.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 40, INK)
 	c.draw_string(get_theme_default_font(), Vector2(x + 90, y + 46), "醫療 ×%d    手雷 ×%d" % [p.heals, p.grenades], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, DIM)
 	if p.healing > 0.0:
-		c.draw_rect(Rect2(x, y + 20, bw * (1.0 - p.healing / Player.HEAL_TIME), 5), Color(0.4, 0.9, 0.5))
+		c.draw_rect(Rect2(x, y + 20, bw * (1.0 - p.healing / p.heal_total), 5), Color(0.4, 0.9, 0.5))
 
 
 func _draw_waypoints(c: Control, size: Vector2) -> void:

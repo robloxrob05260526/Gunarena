@@ -52,13 +52,16 @@ func _on_body(b: Node) -> void:
 
 
 func interact(p: Player) -> void:
+	var it := {}
 	match kind:
 		"ammo":
-			p.add_ammo_all(1)
+			it = Items.random_ammo(0, Items.DEF[p.weapons.guns[0].k].cal)
 		"med":
-			p.heals = mini(p.heals + 1, 5)
+			it = Items.make("band")
 		"grenade":
-			p.grenades = mini(p.grenades + 1, 4)
+			it = Items.make("gren")
+	if not it.is_empty() and not Items.auto_place(p.pack, it):
+		return
 	Sfx.play("pickup", -4.0)
 	collected.emit(self)
 	queue_free()

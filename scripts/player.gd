@@ -7,8 +7,7 @@ signal damaged(screen_angle: float, amount: float)
 signal died
 signal healed
 signal loot_taken(items: Array)
-
-const BACKPACK_SLOTS := 10
+signal container_opened(container: Lootable)
 
 const WALK := 4.4
 const SPRINT := 6.8
@@ -19,13 +18,22 @@ const JUMP_V := 4.6
 const GRAVITY := 16.0
 const STAND_EYE := 1.62
 const CROUCH_EYE := 1.0
-const HEAL_TIME := 2.4
-const HEAL_AMOUNT := 45.0
 
 var hp := 100.0
-var armor := 60.0
-var heals := 3
-var grenades := 2
+## gear for this raid (the profile's own grids and items, changed in place)
+var pack: Dictionary = Items.grid_new(3, 2)
+var safe: Dictionary = Items.grid_new(2, 1)
+var helmet = null
+var armor = null
+var heals: int:
+	get: return Items.count_kind(pack, "med")
+var grenades: int:
+	get: return Items.count_kind(pack, "gren")
+var heal_item := {}
+var heal_total := 1.0
+var buffs := {}   # name -> seconds left: regen, dr, spd, stam
+var guns: Array = []      # gun items to carry (set before adding to the tree)
+var ui_open := false      # inventory open: no moving, looking or shooting
 var stamina := 100.0
 var dead := false
 
@@ -46,10 +54,7 @@ var _recoil_pending := Vector2.ZERO  # kick still being applied (x yaw, y pitch)
 var _recover_wait := 0.0
 var shake := 0.0
 var interact_target: Node = null
-var backpack: Array = []
-var searching: Lootable = null
-var search_left := 0.0
-var search_total := 1.0
+var searching: Lootable = null   # container whose loot panel is open
 
 # aim assist
 var assist_target = null
@@ -102,6 +107,7 @@ func _ready() -> void:
 	lean_pivot.add_child(camera)
 	weapons = WeaponManager.new()
 	weapons.player = self
+	weapons.guns = guns
 	camera.add_child(weapons)
 	_ray_params.exclude = [get_rid()]
 	if not Game.is_touch:
@@ -109,7 +115,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if dead:
+	if dead or ui_open:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var s: float = Game.settings.look_sensitivity * aim_sens_mult()
@@ -139,11 +145,11 @@ func eye_position() -> Vector3:
 
 
 func is_aiming() -> bool:
-	return Input.is_action_pressed("aim") or touch_aim
+	return not ui_open and (Input.is_action_pressed("aim") or touch_aim)
 
 
 func is_firing() -> bool:
-	return Input.is_action_pressed("fire") or touch_fire
+	return not ui_open and (Input.is_action_pressed("fire") or touch_fire)
 
 
 func _physics_process(delta: float) -> void:
@@ -158,12 +164,11 @@ func _physics_process(delta: float) -> void:
 	_stance(delta)
 	_update_interact()
 	_update_search(delta)
+	_update_buffs(delta)
 	if healing > 0.0:
 		healing -= delta
 		if healing <= 0.0:
-			hp = minf(100.0, hp + HEAL_AMOUNT)
-			heals -= 1
-			healed.emit()
+			_finish_heal()
 
 
 func _look(delta: float) -> void:
@@ -291,11 +296,13 @@ func _move(delta: float) -> void:
 	if touch_move.length() > 0.05:
 		input = touch_move
 	input = input.limit_length(1.0)
+	if ui_open:
+		input = Vector2.ZERO
 	var want_sprint := (Input.is_action_pressed("sprint") or touch_sprint) and input.y < -0.5 and not is_aiming() and not is_firing() and healing <= 0.0
 	if want_sprint and crouching:
 		toggle_crouch()
 	sprinting = want_sprint and stamina > 1.0 and is_on_floor()
-	stamina = clampf(stamina + (-22.0 if sprinting else 14.0) * delta, 0.0, 100.0)
+	stamina = clampf(stamina + (-22.0 if sprinting and not buffs.has("stam") else 14.0) * delta, 0.0, 100.0)
 	var speed := WALK
 	if sprinting:
 		speed = SPRINT
@@ -306,6 +313,10 @@ func _move(delta: float) -> void:
 		speed *= 0.88
 	if healing > 0.0:
 		speed *= 0.5
+	if buffs.has("spd"):
+		speed *= 1.08
+	if armor != null:
+		speed *= float(Items.DEF[armor.k].mv)
 	var dir := (global_basis * Vector3(input.x, 0, input.y))
 	dir.y = 0
 	var target := dir * speed
@@ -414,47 +425,108 @@ func start_search(l: Lootable) -> void:
 	if healing > 0.0 or dead:
 		return
 	searching = l
-	search_total = l.search_time
-	search_left = l.search_time
-	weapons.lower_for(l.search_time)
+	weapons.lower_for(0.4)
 	Sfx.play("mag_out", -8.0)
+	container_opened.emit(l)
 
 
-func _update_search(delta: float) -> void:
+func close_search() -> void:
+	searching = null
+	weapons.lowered_left = 0.0
+
+
+func _update_search(_delta: float) -> void:
 	if searching == null:
 		return
-	if not is_instance_valid(searching) or global_position.distance_to(searching.global_position) > 3.0 or is_firing():
-		searching = null
-		weapons.lowered_left = 0.0
+	if not is_instance_valid(searching) or global_position.distance_to(searching.global_position) > 3.0:
+		close_search()
 		return
-	search_left -= delta
-	if search_left <= 0.0:
-		var got := searching.finish_search(self)
-		searching = null
-		if got.size() > 0:
-			Sfx.play("pickup", -4.0)
-		loot_taken.emit(got)
+	weapons.lowered_left = maxf(weapons.lowered_left, 0.15)
 
 
 func backpack_value() -> int:
-	var v := 0
-	for it in backpack:
-		v += it.value
-	return v
+	return Items.grid_value(pack) + Items.grid_value(safe)
 
 
-func start_heal() -> void:
-	if heals <= 0 or hp >= 100.0 or healing > 0.0 or dead:
+## Picks the medical item that best fits the missing health (or the given one).
+func best_med() -> Dictionary:
+	var missing := 100.0 - hp
+	var best := {}
+	var best_score := INF
+	for it in pack.items:
+		var d: Dictionary = Items.DEF[it.k]
+		if d.t != "med" or it.k == "arep" or int(d.heal) <= 0:
+			continue
+		var heal := float(d.heal)
+		var score := absf(heal - missing) + (0.0 if heal >= missing * 0.6 else 40.0) + float(d.ut) * 2.0
+		if score < best_score:
+			best_score = score
+			best = it
+	return best
+
+
+func start_heal(it: Dictionary = {}) -> void:
+	if healing > 0.0 or dead:
 		return
-	healing = HEAL_TIME
-	weapons.lower_for(HEAL_TIME)
+	if it.is_empty():
+		if hp >= 100.0:
+			return
+		it = best_med()
+		if it.is_empty():
+			return
+	var d: Dictionary = Items.DEF[it.k]
+	if it.k == "arep" and not _armor_damaged():
+		return
+	heal_item = it
+	heal_total = float(d.ut)
+	healing = heal_total
+	searching = null
+	weapons.lower_for(heal_total)
 	Sfx.play("heal", -4.0)
+
+
+func _armor_damaged() -> bool:
+	for g in [helmet, armor]:
+		if g != null and float(g.dur) < float(Items.DEF[g.k].dur):
+			return true
+	return false
+
+
+func _finish_heal() -> void:
+	var it := heal_item
+	heal_item = {}
+	if it.is_empty() or not pack.items.has(it):
+		return
+	var d: Dictionary = Items.DEF[it.k]
+	Items.grid_remove(pack, it)
+	hp = minf(100.0, hp + float(d.get("heal", 0)))
+	for b in ["regen", "dr", "spd", "stam"]:
+		if d.has(b):
+			buffs[b] = float(d[b])
+	if d.has("rep"):
+		for g in [helmet, armor]:
+			if g != null:
+				var mx := float(Items.DEF[g.k].dur)
+				g.dur = minf(mx, float(g.dur) + mx * float(d.rep))
+	healed.emit()
+
+
+func _update_buffs(delta: float) -> void:
+	for b in buffs.keys():
+		buffs[b] -= delta
+		if b == "regen" and not dead:
+			hp = minf(100.0, hp + 2.0 * delta)
+		if buffs[b] <= 0.0:
+			buffs.erase(b)
 
 
 func throw_grenade() -> void:
 	if grenades <= 0 or dead or healing > 0.0:
 		return
-	grenades -= 1
+	for it in pack.items:
+		if Items.DEF[it.k].t == "gren":
+			Items.grid_remove(pack, it)
+			break
 	Sfx.play("grenade_pin", -4.0)
 	weapons.lower_for(0.6)
 	var g := Grenade.new()
@@ -465,17 +537,25 @@ func throw_grenade() -> void:
 	g.linear_velocity = fwd * 17.0 + Vector3(0, 3.5, 0) + velocity * 0.5
 
 
-func take_damage(amount: float, source: Vector3) -> void:
+## ammo: attacker's bullet level, compared with the helmet or armour level.
+func take_damage(amount: float, source: Vector3, head := false, ammo := 2) -> void:
 	if dead or Game.god_mode:
 		return
-	if armor > 0.0:
-		var absorbed := minf(armor, amount * 0.5)
-		armor -= absorbed
-		amount -= absorbed
+	if head:
+		amount *= 2.0
+	var gear = helmet if head else armor
+	if gear != null and float(gear.dur) > 0.0:
+		var d: Dictionary = Items.DEF[gear.k]
+		var r := Items.armor_hit(amount, ammo, int(d.lv), float(gear.dur), float(d.dur))
+		amount = r[0]
+		gear.dur = maxf(0.0, float(gear.dur) - float(r[1]))
+		Sfx.play("hitmarker", -10.0, 0.6)
+	if buffs.has("dr"):
+		amount *= 0.75
 	hp -= amount
 	shake = minf(1.0, shake + amount / 30.0)
 	healing = 0.0
-	searching = null
+	heal_item = {}
 	_punch_vel += Vector2(randf_range(-1, 1), randf_range(-1, 1)) * minf(amount, 30.0) * 3.0
 	Sfx.play("hurt", -6.0)
 	var to_src := source - global_position
@@ -494,6 +574,3 @@ func die() -> void:
 	t.parallel().tween_property(lean_pivot, "rotation:z", 1.2, 0.6)
 	died.emit()
 
-
-func add_ammo_all(mags: int) -> void:
-	weapons.add_reserve(mags)

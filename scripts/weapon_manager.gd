@@ -8,8 +8,9 @@ signal weapon_changed
 signal bullet_landed(pos: Vector3)  # every bullet that hit something (tests, effects)
 
 var player: Player
-var defs: Array = WeaponDefs.LIST
-var slots: Array = []   # per weapon: {ammo, reserve, mode, node, muzzle, mag, base_mag_pos}
+var guns: Array = []    # gun items carried into the raid (see Items)
+var defs: Array = []
+var slots: Array = []   # per weapon: {ammo, reserve, lv, item, mode, node, muzzle, mag, base_mag_pos}
 var cur := 0
 
 var ads := 0.0
@@ -48,18 +49,13 @@ const SWITCH_TIME := 0.45
 
 
 func _ready() -> void:
-	for d in defs:
-		var node := _make_view_model(d)
-		add_child(node)
-		node.visible = false
-		var muzzle: Node3D = node.find_child("Muzzle", true, false)
-		var mag: Node3D = node.find_child(d.mag_node, true, false) if d.mag_node != "" else null
-		slots.append({
-			"ammo": d.mag, "reserve": d.reserve, "mode": 0, "node": node, "muzzle": muzzle,
-			"mag": mag, "mag_pos": mag.position if mag else Vector3.ZERO,
-			"ads_pos": Vector3(0, -float(node.get_meta("sight_y", 0.1)), d.ads_z),
-		})
+	if guns.is_empty():
+		guns = [Items.make("k47")]
+	for it in guns:
+		_add_slot(it)
 	slots[cur].node.visible = true
+	for i in slots.size():
+		_load_initial(i)
 	_flash_light = OmniLight3D.new()
 	_flash_light.light_color = Color(1.0, 0.75, 0.4)
 	_flash_light.omni_range = 6.0
@@ -175,6 +171,113 @@ func def() -> Dictionary:
 	return defs[cur]
 
 
+static func def_for(it: Dictionary) -> Dictionary:
+	var id: String = Items.GUN_DEF.get(it.k, "ak")
+	for wd in WeaponDefs.LIST:
+		if wd.id == id:
+			return wd
+	return WeaponDefs.LIST[0]
+
+
+func _add_slot(item: Dictionary) -> void:
+	var d := def_for(item)
+	defs.append(d)
+	var node := _make_view_model(d)
+	add_child(node)
+	node.visible = false
+	var muzzle: Node3D = node.find_child("Muzzle", true, false)
+	var mag: Node3D = node.find_child(d.mag_node, true, false) if d.mag_node != "" else null
+	slots.append({
+		"ammo": 0, "reserve": 0, "lv": int(item.get("amT", 0)), "item": item, "cal": Items.DEF[item.k].cal,
+		"mode": 0, "node": node, "muzzle": muzzle,
+		"mag": mag, "mag_pos": mag.position if mag else Vector3.ZERO,
+		"ads_pos": Vector3(0, -float(node.get_meta("sight_y", 0.1)), d.ads_z),
+	})
+
+
+## Picks up a gun found in the raid as the second weapon.
+func add_gun(item: Dictionary) -> void:
+	guns.append(item)
+	_add_slot(item)
+	_load_initial(slots.size() - 1)
+	select(slots.size() - 1)
+
+
+func remove_gun(item: Dictionary) -> void:
+	var i := guns.find(item)
+	if i < 0 or guns.size() < 2:
+		return
+	_sync(i)
+	slots[i].node.queue_free()
+	guns.remove_at(i)
+	defs.remove_at(i)
+	slots.remove_at(i)
+	cur = 0
+	slots[0].node.visible = true
+	reload_left = 0.0
+	weapon_changed.emit()
+
+
+func _pack() -> Dictionary:
+	return player.pack
+
+
+## Rounds already in the magazine stay there; an empty gun loads from the backpack.
+func _load_initial(i: int) -> void:
+	var s: Dictionary = slots[i]
+	var it: Dictionary = s.item
+	s.ammo = mini(int(it.get("lm", 0)), int(defs[i].mag))
+	if s.ammo == 0:
+		_pick_level(s)
+		s.ammo = Items.ammo_take(_pack(), s.cal, s.lv, defs[i].mag)
+	if s.lv <= 0:
+		s.lv = 2
+	_sync(i)
+
+
+## Chooses the best ammo level present in the backpack when the current one ran out.
+func _pick_level(s: Dictionary) -> bool:
+	var lvls := Items.ammo_levels(_pack(), s.cal)
+	if lvls.is_empty():
+		return false
+	if not lvls.has(s.lv):
+		s.lv = lvls[lvls.size() - 1]
+	return true
+
+
+func _sync(i: int) -> void:
+	var s: Dictionary = slots[i]
+	s.reserve = Items.ammo_count(_pack(), s.cal, s.lv)
+	s.item.lm = s.ammo
+	s.item.amT = s.lv
+
+
+func ammo_level() -> int:
+	return int(slot().lv)
+
+
+## Switches to the next ammo level carried (unloads the magazine back into the backpack).
+func cycle_ammo() -> String:
+	var s := slot()
+	var lvls := Items.ammo_levels(_pack(), s.cal).filter(func(l): return l != s.lv)
+	if lvls.is_empty() or busy():
+		return ""
+	var nl: int = lvls[0]
+	for l in lvls:
+		if l > s.lv:
+			nl = l
+			break
+	if s.ammo > 0:
+		var left := Items.ammo_add(_pack(), s.cal, s.lv, s.ammo)
+		if left > 0:
+			return ""
+	s.ammo = 0
+	s.lv = nl
+	_sync(cur)
+	reload()
+	return Items.DEF[Items.ammo_key(s.cal, nl)].n
+
+
 func slot() -> Dictionary:
 	return slots[cur]
 
@@ -255,6 +358,16 @@ func toggle_mode() -> void:
 
 func reload() -> void:
 	var s := slot()
+	_sync(cur)
+	if s.reserve <= 0 and not busy():
+		# current level used up: unload and switch to the best level still carried
+		var lvls := Items.ammo_levels(_pack(), s.cal).filter(func(l): return l != s.lv)
+		if lvls.size() > 0:
+			if s.ammo > 0 and Items.ammo_add(_pack(), s.cal, s.lv, s.ammo) == 0:
+				s.ammo = 0
+			if s.ammo == 0:
+				s.lv = lvls[lvls.size() - 1]
+				_sync(cur)
 	if busy() or s.ammo >= def().mag or s.reserve <= 0 or player.dead:
 		return
 	reload_empty = s.ammo == 0
@@ -272,12 +385,6 @@ func lower_for(t: float) -> void:
 	reload_left = 0.0
 
 
-func add_reserve(mags: int) -> void:
-	for i in slots.size():
-		slots[i].reserve += defs[i].mag * mags
-	weapon_changed.emit()
-
-
 func land_kick() -> void:
 	_land = 1.0
 
@@ -293,7 +400,9 @@ func _process(delta: float) -> void:
 	switch_left = maxf(0.0, switch_left - delta)
 	lowered_left = maxf(0.0, lowered_left - delta)
 	bloom = maxf(0.0, bloom - delta * 3.0)
-	_handle_keys()
+	if not player.ui_open:
+		_handle_keys()
+	_sync(cur)
 	var d := def()
 	# leaving a sprint: the gun takes a moment to come up before it can fire
 	if _was_sprinting and not player.sprinting:
@@ -321,6 +430,8 @@ func _handle_keys() -> void:
 		reload()
 	if Input.is_action_just_pressed("fire_mode"):
 		toggle_mode()
+	if Input.is_action_just_pressed("ammo_type"):
+		cycle_ammo()
 	if Input.is_action_just_pressed("weapon_next"):
 		next_weapon()
 	for i in 3:
@@ -338,9 +449,8 @@ func _update_reload(delta: float) -> void:
 	if reload_left <= 0.0:
 		var s := slot()
 		var need: int = def().mag - s.ammo
-		var n: int = mini(need, s.reserve)
-		s.ammo += n
-		s.reserve -= n
+		s.ammo += Items.ammo_take(_pack(), s.cal, s.lv, need)
+		_sync(cur)
 		weapon_changed.emit()
 
 
@@ -366,8 +476,7 @@ func _fire() -> void:
 		Sfx.play("dry_fire", -6.0)
 		trigger_released = false
 		cooldown = 0.25
-		if s.reserve > 0:
-			reload()
+		reload()
 		return
 	s.ammo -= 1
 	cooldown = 60.0 / float(d.rpm)
@@ -403,7 +512,8 @@ func _fire() -> void:
 		get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play("bolt", -4.0))
 	Game.make_noise(player.global_position, 90.0)
 	weapon_changed.emit()
-	if s.ammo == 0 and s.reserve > 0:
+	_sync(cur)
+	if s.ammo == 0:
 		get_tree().create_timer(0.3).timeout.connect(reload)
 
 
@@ -442,7 +552,8 @@ func _shoot_bullet(from: Vector3, dir: Vector3, muzzle_pos: Vector3, fx: Fx) -> 
 	if hit.is_empty():
 		return
 	var fall := clampf((travelled - d.falloff_start) / (d.falloff_end - d.falloff_start), 0.0, 1.0)
-	var dmg: float = d.damage * lerpf(1.0, d.falloff_min, fall)
+	var lv := ammo_level()
+	var dmg: float = d.damage * lerpf(1.0, d.falloff_min, fall) * Items.AMMO_DMG[clampi(lv, 1, 6) - 1]
 	var collider: Object = hit.collider
 	var hp: Vector3 = hit.position
 	var hn: Vector3 = hit.normal
@@ -452,7 +563,7 @@ func _shoot_bullet(from: Vector3, dir: Vector3, muzzle_pos: Vector3, fx: Fx) -> 
 			return
 		bullet_landed.emit(hp)
 		if collider.has_method("take_hit"):
-			var r: Dictionary = collider.take_hit(dmg, hp, dir, head_mult, player)
+			var r: Dictionary = collider.take_hit(dmg, hp, dir, head_mult, player, lv)
 			shots_hit += 1
 			hit_confirmed.emit(r.head, r.killed)
 			if fx:

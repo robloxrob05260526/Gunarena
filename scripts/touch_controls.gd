@@ -43,6 +43,7 @@ func _layout() -> void:
 		"reload": {"pos": br.call(330, 360), "r": 50.0, "label": "換彈"},
 		"grenade": {"pos": br.call(470, 250), "r": 46.0, "label": "手雷"},
 		"heal": {"pos": br.call(500, 110), "r": 46.0, "label": "治療"},
+		"bag": {"pos": Vector2(s.x * 0.5 - 125, s.y - 62), "r": 40.0, "label": "背包"},
 		"swap": {"pos": Vector2(s.x * 0.5, s.y - 70), "r": 54.0, "label": "換槍"},
 		"mode": {"pos": Vector2(s.x * 0.5 + 125, s.y - 62), "r": 40.0, "label": "模式"},
 		"lean_l": {"pos": Vector2(90, s.y * 0.27), "r": 42.0, "label": "左探"},
@@ -56,8 +57,14 @@ func _layout() -> void:
 		buttons["interact"] = {"pos": Vector2(s.x * 0.62, s.y * 0.58), "r": 64.0, "label": lbl.substr(0, 2) if lbl.length() > 4 else lbl}
 
 
+func release_all() -> void:
+	for i in _touches.keys():
+		_touch_up(i)
+	_touches.clear()
+
+
 func _input(event: InputEvent) -> void:
-	if player == null or player.dead:
+	if player == null or player.dead or not visible:
 		return
 	if event is InputEventScreenTouch:
 		var pos := _local(event.position)
@@ -165,6 +172,9 @@ func _press(id: String, down: bool) -> void:
 		"interact":
 			if down:
 				player.interact()
+		"bag":
+			if down:
+				match_ref.open_inventory()
 		"pause":
 			if down:
 				match_ref.set_paused(true)
