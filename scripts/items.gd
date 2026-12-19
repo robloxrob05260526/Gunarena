@@ -13,8 +13,7 @@ class_name Items
 
 const RARITY_NAMES := ["普通", "優良", "精良", "史詩", "傳說", "至臻", "神話"]
 const RARITY_COLORS := [
-	Color(0.72, 0.74, 0.7), Color(0.36, 0.72, 0.38), Color(0.3, 0.56, 0.95),
-	Color(0.66, 0.4, 0.95), Color(0.98, 0.7, 0.2), Color(0.93, 0.27, 0.22), Color(1.0, 0.45, 0.75),
+	Color("b9bcb1"), Color("5fc265"), Color("3f95f0"), Color("a55cf2"), Color("f5b52e"), Color("ff4d4d"), Color("1fc8bb"),
 ]
 
 ## calibre -> name, short name, base price per round, stack size

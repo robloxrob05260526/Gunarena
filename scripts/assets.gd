@@ -38,6 +38,7 @@ const MODELS := {
 	"tp_ar": "guns/tp/ar.glb",
 	"tp_ak": "guns/tp/k47.glb",
 	"soldier": "soldier/soldier.glb",
+	"op_egret": "operators/egret.glb",
 	"anim_library": "characters/quaternius_ual/AnimationLibrary_Godot_Standard.gltf",
 	"crate": "props/wooden_military_crate.glb",
 	"crate_old": "props/old_military_crate.glb",

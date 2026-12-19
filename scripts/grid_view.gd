@@ -10,6 +10,7 @@ var grid: Dictionary = {}
 var cell := 72.0
 var selected = null
 var searching = null      # item currently being revealed
+var filter := Callable()  # items it rejects are drawn faded
 var _spin := 0.0
 var _press_pos := Vector2.ZERO
 var _font: Font
@@ -83,11 +84,12 @@ func _draw() -> void:
 		return
 	var w: float = grid.w * cell
 	var h: float = grid.h * cell
-	draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.04, 0.045, 0.85))
+	draw_rect(Rect2(0, 0, w, h), Color("0f1213"))
 	for x in range(grid.w + 1):
-		draw_line(Vector2(x * cell, 0), Vector2(x * cell, h), Color(1, 1, 1, 0.07), 1.0)
+		draw_line(Vector2(x * cell, 0), Vector2(x * cell, h), Color(1, 1, 1, 0.045), 1.0)
 	for y in range(grid.h + 1):
-		draw_line(Vector2(0, y * cell), Vector2(w, y * cell), Color(1, 1, 1, 0.07), 1.0)
+		draw_line(Vector2(0, y * cell), Vector2(w, y * cell), Color(1, 1, 1, 0.045), 1.0)
+	draw_rect(Rect2(0, 0, w, h), Color("2b2e31"), false, 1.0)
 	var font := get_theme_default_font()
 	for it in grid.items:
 		var r := Rect2(it.x * cell + 2, it.y * cell + 2, Items.iw(it) * cell - 4, Items.ih(it) * cell - 4)
@@ -100,9 +102,13 @@ func _draw() -> void:
 			else:
 				draw_string(font, r.get_center() + Vector2(-20, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 30, Color(1, 1, 1, 0.3))
 			continue
+		if filter.is_valid() and not filter.call(it):
+			draw_rect(r, Color(1, 1, 1, 0.04))
+			continue
 		var col := Items.color(it)
-		draw_rect(r, Color(col.r * 0.32, col.g * 0.32, col.b * 0.32, 0.95))
-		draw_rect(Rect2(r.position.x, r.end.y - 4, r.size.x, 4), col)
+		draw_rect(r, Color(col.r * 0.16 + 0.05, col.g * 0.16 + 0.055, col.b * 0.16 + 0.06, 1.0))
+		draw_rect(r, Color(col.r, col.g, col.b, 0.35), false, 1.0)
+		draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), col)
 		var tex := Items.icon(it.k)
 		if tex:
 			var ts := tex.get_size()
@@ -120,15 +126,14 @@ func _draw() -> void:
 		var d: Dictionary = Items.DEF[it.k]
 		var tag := ""
 		if d.t == "ammo":
-			tag = str(int(it.n))
-		elif d.has("dur"):
-			tag = "%d/%d" % [ceili(float(it.dur)), int(d.dur)]
-		elif d.t == "gun":
-			tag = str(int(it.get("lm", 0)))
-		if tag != "":
-			draw_string(_font, Vector2(r.end.x - 4 - 120, r.end.y - 8), tag, HORIZONTAL_ALIGNMENT_RIGHT, 120, 20, Color(1, 1, 1, 0.9))
+			tag = "×%d" % int(it.n)
+		else:
+			tag = UiKit.short_money(Items.value(it))
+		draw_string(_font, Vector2(r.end.x - 124, r.end.y - 8), tag, HORIZONTAL_ALIGNMENT_RIGHT, 120, 21, Color(1, 1, 1, 0.92))
+		if d.has("dur"):
+			var f := clampf(float(it.dur) / float(d.dur), 0.0, 1.0)
+			draw_rect(Rect2(r.position.x + 5, r.end.y - 10, (r.size.x * 0.45) * f, 3), Color("93ab79"))
 		if d.t == "ammo" or d.t == "helmet" or d.t == "armor":
-			var lv: int = d.lv
-			draw_string(_font, r.position + Vector2(5, 20), "Lv%d" % lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col.lightened(0.3))
+			draw_string(_font, r.position + Vector2(5, 20), "Lv%d" % int(d.lv), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col.lightened(0.3))
 		if it == selected:
 			draw_rect(r.grow(1), UiKit.ACCENT, false, 3.0)

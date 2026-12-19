@@ -208,6 +208,10 @@ Rendered in three.js (tools/pipeline/icons, cfg.json). Sketchfab models are CC B
 | energy | Beer can | illusive_skarwing | https://sketchfab.com/3d-models/beer-can-b3257907af8248ab99cd27ff8c6a86d1 |
 
 
+## Lobby operator — `models/operators/egret.glb`
+
+From Gray-arena `art/op/egret.glb` (re-skinned onto the soldier skeleton there): "Cyberpunk/Scifi Female Protagonist" by yronthal, https://sketchfab.com/3d-models/01da2468f177498daa9d24f31455c64c, CC BY 4.0. Lobby layout and colours follow the Gray-arena lobby. `ui/map_harbor.jpg` is an in-game render.
+
 ## Fonts — `fonts/`
 | File | Source | License |
 |---|---|---|

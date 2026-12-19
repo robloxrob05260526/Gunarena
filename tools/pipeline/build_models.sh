@@ -17,6 +17,7 @@ copy() {  # src dst
 }
 
 copy "$GA/soldier.glb" "$OUT/soldier/soldier.glb"
+copy "$GA/art/op/egret.glb" "$OUT/operators/egret.glb"
 for g in ar k47 s98; do copy "$GA/art/g3/$g.glb" "$OUT/guns/fp/$g.glb"; done
 for g in ar k47; do copy "$GA/art/g3w/$g.glb" "$OUT/guns/tp/$g.glb"; done
 for p in barrel_03 concrete_road_barrier_02 metal_jerrycan propane_tank \

@@ -32,6 +32,8 @@ func _ready() -> void:
 	var to_sun := lvl.sun.global_basis.z.normalized()
 	views.append(["sun", Vector3(0, 2, 0), Vector3(0, 2, 0) + to_sun * 10.0])
 	views.append(["parking", Vector3(-6, 1.7, 50), Vector3(-20, 1.0, 40)])
+	if "--card" in OS.get_cmdline_user_args():
+		views = [["card", Vector3(-38, 20, 44), Vector3(12, 0, -12)]]
 	if "--sky-probe" in OS.get_cmdline_user_args():
 		views.clear()
 		for i in 8:
