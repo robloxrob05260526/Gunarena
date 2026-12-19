@@ -7,14 +7,18 @@ signal ready_to_play
 
 const HALF := 60.0  # map is 120 x 120 m
 
+var sky_yaw := 160.0
 var nav_region: NavigationRegion3D
 var geo: Node3D
 var env: Environment
 var sun: DirectionalLight3D
 
 var player_spawn := Transform3D(Basis(), Vector3(0, 0.1, 52))
-var intel_points: Array[Vector3] = []
-var extraction_point := Vector3(44, 0, -46)
+var loot_spots: Array = []         # [position, kind]
+var extract_points: Array = [
+	{"name": "直升機坪", "pos": Vector3(44, 0, -46)},
+	{"name": "碼頭快艇", "pos": Vector3(-55, 0, -30)},
+]
 var enemy_posts: Array = []        # [{pos, count, radius}]
 var reinforcement_points: Array[Vector3] = []
 
@@ -31,7 +35,7 @@ func build() -> void:
 	_office()
 	_container_yard()
 	_plaza_and_parking()
-	_extraction_pad()
+	_extraction_pads()
 	_decor()
 	_gameplay_points()
 	_bake_navigation()
@@ -158,8 +162,9 @@ func _lighting() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.sky_rotation = Vector3(0, deg_to_rad(sky_yaw), 0)
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.05
@@ -226,7 +231,7 @@ func _ground_and_bounds() -> void:
 
 
 func _warehouse() -> void:
-	var w := Assets.material("wall")
+	var w := Assets.material("roof")
 	var roof := Assets.material("rusty_roof")
 	var metal := Assets.material("metal")
 	var x0 := -46.0
@@ -239,6 +244,16 @@ func _warehouse() -> void:
 	wall(Vector3(x1, 0, z0), Vector3(x1, 0, z1), h, 0.4, w, [[10.0, 5.0, 0.0, 4.8]])
 	wall(Vector3(x0, 0, z0), Vector3(x0, 0, z1), h, 0.4, w, [[14.0, 2.4, 0.0, 2.8]])
 	box(Vector3((x0 + x1) * 0.5, h + 0.15, 0), Vector3(x1 - x0 + 0.8, 0.3, z1 - z0 + 0.8), roof)
+	# concrete plinth and steel corner columns break up the long walls
+	var plinth := Assets.material("wall")
+	var col := Assets.tinted("metal", Color(0.75, 0.55, 0.2))
+	for seg in [[Vector3(x0, 0, z0), Vector3(x1, 0, z0)], [Vector3(x0, 0, z1 + 0.0), Vector3(x0 + 11.75, 0, z1)], [Vector3(x0 + 16.25, 0, z1), Vector3(x1, 0, z1)]]:
+		var a: Vector3 = seg[0]
+		var b: Vector3 = seg[1]
+		box((a + b) * 0.5 + Vector3(0, 0.6, 0), Vector3(a.distance_to(b), 1.2, 0.55), plinth, 0, false)
+	for cx in [x0, x0 + 7.0, x0 + 14.0, x0 + 21.0, x1]:
+		for cz in [z0, z1]:
+			box(Vector3(cx, h * 0.5, cz), Vector3(0.5, h, 0.6), col, 0, false)
 	# mezzanine with railing and ramp
 	box(Vector3(-36.5, 3.4, -7.5), Vector3(17, 0.3, 4.6), metal)
 	for x in range(-44, -28, 2):
@@ -259,7 +274,7 @@ func _warehouse() -> void:
 
 
 func _office() -> void:
-	var w := Assets.material("wall")
+	var w := Assets.tinted("wall", Color(0.72, 0.76, 0.8))
 	var c := Assets.material("concrete")
 	var x0 := 24.0
 	var x1 := 40.0
@@ -328,8 +343,9 @@ func _plaza_and_parking() -> void:
 	for i in barriers.size():
 		box(barriers[i] + Vector3(0, 0.5, 0), Vector3(3.0, 1.0, 0.6), wallm, (i % 3 - 1) * 0.5)
 	for p in [Vector3(-14, 0, 32), Vector3(14, 0, 34), Vector3(-6, 0, -16), Vector3(20, 0, -16)]:
-		prop("tote", p, Vector3(1.2, 1.2, 1.2), c)
-		prop("tote", p + Vector3(1.3, 0, 0), Vector3(1.2, 1.2, 1.2), c)
+		crate_stack(p, 3)
+		crate_stack(p + Vector3(1.8, 0, 0.3), 2)
+		prop("tote", p + Vector3(-1.8, 0, 0.2), Vector3(1.2, 1.2, 1.2), c)
 	# parking with trucks near spawn
 	var trucks := [Vector3(-22, 0, 44), Vector3(-16, 0, 44), Vector3(20, 0, 42), Vector3(30, 0, 30)]
 	for i in trucks.size():
@@ -343,25 +359,44 @@ func _plaza_and_parking() -> void:
 		crate_stack(p + Vector3(1.6, 0, 0.2), 1)
 
 
-func _extraction_pad() -> void:
-	var pad := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 5.0
-	cm.bottom_radius = 5.0
-	cm.height = 0.06
-	pad.mesh = cm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.9, 0.7, 0.15)
-	m.emission_enabled = true
-	m.emission = Color(0.9, 0.6, 0.1)
-	m.emission_energy_multiplier = 0.4
-	pad.material_override = m
-	pad.position = extraction_point + Vector3(0, 0.03, 0)
-	geo.add_child(pad)
+func _extraction_pads() -> void:
+	for x in extract_points:
+		var pad := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 5.0
+		cm.bottom_radius = 5.0
+		cm.height = 0.04
+		pad.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.95, 0.75, 0.2, 0.22)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pad.material_override = m
+		pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pad.position = x.pos + Vector3(0, 0.03, 0)
+		geo.add_child(pad)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.7, 0.25)
+		l.omni_range = 7.0
+		l.light_energy = 1.2
+		l.position = x.pos + Vector3(0, 1.5, 0)
+		add_child(l)
+
+
+## A searchable container: real model plus a loot spot for the match.
+func loot_crate(pos: Vector3, kind: String) -> void:
+	var model := {"crate": "crate", "toolbox": "toolbox", "safe": "utility_box_2"}[kind] as String
+	var size := {"crate": Vector3(1.0, 0.7, 0.6), "toolbox": Vector3(0.5, 0.3, 0.25), "safe": Vector3(0.8, 1.4, 0.5)}[kind] as Vector3
+	if kind == "toolbox":
+		crate_stack(pos, 1)
+		prop("toolbox", pos + Vector3(0, 0.75, 0), size, Assets.material("metal"), randf() * TAU, false)
+	else:
+		prop(model, pos, size, Assets.material("metal" if kind == "safe" else "wood"), randf_range(-0.3, 0.3))
+	loot_spots.append([pos, kind])
 
 
 func _decor() -> void:
-	var metal := Assets.material("rust")
+	var metal := Assets.tinted("metal", Color(0.95, 0.68, 0.18))
 	# gantry crane over the container yard (legs collide, beam is decor)
 	for x in [-24.0, 24.0]:
 		for z in [-52.0, -20.0]:
@@ -403,7 +438,7 @@ func crate_stack(pos: Vector3, levels: int) -> void:
 	var y := 0.0
 	for i in levels:
 		var name: String = kinds[(int(absf(pos.x * 3.0 + pos.z)) + i) % kinds.size()]
-		var n := prop(name, pos + Vector3(0, y, 0), Vector3(1.2, 1.0, 1.2), Assets.material("wood"), randf_range(-0.15, 0.15))
+		var n := prop(name, pos + Vector3(0, y, 0), Vector3(1.2, 1.0, 1.2), Assets.material("wood"), randf_range(-0.15, 0.15), true, 1.7)
 		var h := 1.0
 		for c in n.get_children():
 			if c is CollisionShape3D:
@@ -422,7 +457,15 @@ func _lamp(pos: Vector3) -> void:
 
 
 func _gameplay_points() -> void:
-	intel_points = [Vector3(-40, 3.55, -8.0), Vector3(36, 3.65, 7.5), Vector3(3.0, 0.0, -35.8)]
+	var spots := [
+		[Vector3(-41, 3.55, -8.2), "safe"], [Vector3(-30, 0, -7.5), "crate"], [Vector3(-44, 0, 6), "crate"], [Vector3(-22, 0, 1.5), "toolbox"],
+		[Vector3(36, 3.65, 7.5), "safe"], [Vector3(26.5, 3.65, 0.5), "toolbox"], [Vector3(26, 0, 8), "crate"], [Vector3(38, 0, 0), "toolbox"],
+		[Vector3(3.0, 0.0, -35.8), "safe"], [Vector3(-20, 0, -36), "crate"], [Vector3(24, 0, -36), "crate"], [Vector3(8, 0, -27.5), "toolbox"],
+		[Vector3(-18, 0, 40), "toolbox"], [Vector3(25, 0, 36), "crate"], [Vector3(2, 0, 14), "crate"],
+		[Vector3(39, 0, -40), "crate"], [Vector3(-54, 0, 10), "crate"], [Vector3(-54, 0, -40), "toolbox"],
+	]
+	for sp in spots:
+		loot_crate(sp[0], sp[1])
 	enemy_posts = [
 		{"pos": Vector3(-32, 0, 0), "count": 4, "radius": 9.0},
 		{"pos": Vector3(-36, 3.55, -7.5), "count": 1, "radius": 3.0},

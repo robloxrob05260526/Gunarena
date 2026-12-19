@@ -15,14 +15,17 @@ var settings := {
 	"render_scale": 0.85,
 	"master_volume": 0.8,
 	"invert_y": false,
-	"auto_fire": false,            # fire automatically when the crosshair is on an enemy (touch)
+	"auto_fire": false,
+	"aim_assist": true,            # fire automatically when the crosshair is on an enemy (touch)
 	"left_fire_button": true,
 	"difficulty": 1,               # 0 recruit, 1 veteran, 2 elite
 }
 
 var best_score := 0
+var stash_value := 0       # total value of everything brought out alive
 var last_result := {}
 var is_touch := false
+var god_mode := false   # test runs only
 
 
 func _ready() -> void:
@@ -82,6 +85,7 @@ func load_settings() -> void:
 	for k in settings.keys():
 		settings[k] = cfg.get_value("settings", k, settings[k])
 	best_score = cfg.get_value("stats", "best_score", 0)
+	stash_value = cfg.get_value("stats", "stash_value", 0)
 
 
 func save_settings() -> void:
@@ -89,14 +93,16 @@ func save_settings() -> void:
 	for k in settings.keys():
 		cfg.set_value("settings", k, settings[k])
 	cfg.set_value("stats", "best_score", best_score)
+	cfg.set_value("stats", "stash_value", stash_value)
 	cfg.save(SETTINGS_PATH)
 
 
 func record_result(result: Dictionary) -> void:
 	last_result = result
+	stash_value += int(result.get("extracted_value", 0))
 	if result.get("score", 0) > best_score:
 		best_score = result.score
-		save_settings()
+	save_settings()
 
 
 func make_noise(pos: Vector3, radius: float) -> void:

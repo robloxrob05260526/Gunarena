@@ -6,6 +6,9 @@ class_name Player
 signal damaged(screen_angle: float, amount: float)
 signal died
 signal healed
+signal loot_taken(items: Array)
+
+const BACKPACK_SLOTS := 10
 
 const WALK := 4.4
 const SPRINT := 6.8
@@ -40,6 +43,20 @@ var healing := 0.0
 var recoil_accum := 0.0
 var shake := 0.0
 var interact_target: Node = null
+var backpack: Array = []
+var searching: Lootable = null
+var search_left := 0.0
+var search_total := 1.0
+
+# aim assist
+var assist_target = null
+var _assist_scan := 0.0
+var _prev_ads := 0.0
+var _snap_left := 0.0
+
+# camera punch from recoil (visual only, returns to centre)
+var punch := Vector2.ZERO
+var _punch_vel := Vector2.ZERO
 
 # touch input, written by TouchControls
 var touch_move := Vector2.ZERO
@@ -136,6 +153,7 @@ func _physics_process(delta: float) -> void:
 	_move(delta)
 	_stance(delta)
 	_update_interact()
+	_update_search(delta)
 	if healing > 0.0:
 		healing -= delta
 		if healing <= 0.0:
@@ -147,11 +165,34 @@ func _physics_process(delta: float) -> void:
 func _look(delta: float) -> void:
 	var joy := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if joy.length() > 0.15:
-		look_delta += joy * 180.0 * delta * aim_sens_mult()
+		var j := joy * (joy.length() - 0.15) / 0.85
+		look_delta += j * 220.0 * delta * aim_sens_mult()
 	var d := look_delta
 	look_delta = Vector2.ZERO
 	if Game.settings.invert_y:
 		d.y = -d.y
+	var assist_on: bool = Game.settings.aim_assist and (Game.is_touch or joy.length() > 0.15 or Input.get_connected_joypads().size() > 0)
+	if assist_on:
+		_update_assist(delta)
+		if assist_target:
+			var off := _angle_to(assist_target)
+			var max_a := _assist_angle()
+			var closeness := clampf(1.0 - off.length() / max_a, 0.0, 1.0)
+			# friction: the view slows down while the crosshair crosses a target
+			d *= lerpf(1.0, 0.45, closeness)
+			# magnetism: gently follow a target while the player is moving, aiming or firing
+			var moving := velocity.length() > 0.5 or d.length() > 0.01 or is_firing()
+			if moving:
+				var pull := off.normalized() * minf(off.length(), (4.0 + 10.0 * weapons.ads) * closeness * delta)
+				d += pull
+			# aim-down-sights snap toward a nearby target
+			if weapons.ads > 0.05 and _prev_ads <= 0.05 and off.length() < 9.0:
+				_snap_left = 0.18
+			if _snap_left > 0.0:
+				_snap_left -= delta
+				var k := minf(1.0, delta / 0.18)
+				d += off * 0.75 * k
+	_prev_ads = weapons.ads
 	rotate_y(deg_to_rad(-d.x))
 	pitch = clampf(pitch - d.y, -88.0, 88.0)
 	# pulling down against recoil cancels pending recovery
@@ -161,13 +202,62 @@ func _look(delta: float) -> void:
 		var r := minf(recoil_accum, (recoil_accum * weapons.recover_rate() + 0.6) * delta)
 		recoil_accum -= r
 		pitch -= r
-	head.rotation_degrees.x = pitch
+	# visual punch spring
+	var steps := ceili(delta / 0.008)
+	var h := delta / steps
+	for i in steps:
+		_punch_vel += (-punch * 260.0 - _punch_vel * 20.0) * h
+		punch += _punch_vel * h
+	head.rotation_degrees.x = pitch + punch.y
+	head.rotation_degrees.y = punch.x
+
+
+func _assist_angle() -> float:
+	return lerpf(6.0, 4.0, weapons.ads)
+
+
+## Angular offset (degrees, x = yaw right, y = pitch down) from the crosshair to a target's chest.
+func _angle_to(t) -> Vector2:
+	var aim_pt: Vector3 = t.global_position + Vector3(0, 1.25 if not t.crouched else 0.85, 0)
+	var local: Vector3 = camera.global_basis.inverse() * (aim_pt - camera.global_position)
+	if local.z >= 0.0:
+		return Vector2(180, 180)
+	var yaw := rad_to_deg(atan2(local.x, -local.z))
+	var pit := rad_to_deg(atan2(-local.y, -local.z))
+	return Vector2(yaw, pit)
+
+
+func _update_assist(delta: float) -> void:
+	_assist_scan -= delta
+	if _assist_scan > 0.0 and is_instance_valid(assist_target) and not assist_target.dead:
+		return
+	_assist_scan = 0.1
+	assist_target = null
+	var best := INF
+	var max_a := _assist_angle() * 1.6
+	var space := get_world_3d().direct_space_state
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.dead:
+			continue
+		var dist := global_position.distance_to(e.global_position)
+		if dist > 80.0:
+			continue
+		var off := _angle_to(e)
+		var a := off.length()
+		if a > max_a or a >= best:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(camera.global_position, e.global_position + Vector3(0, 1.3, 0), 1, [get_rid()])
+		if not space.intersect_ray(q).is_empty():
+			continue
+		best = a
+		assist_target = e
 
 
 func add_recoil(v: float, h: float) -> void:
 	pitch = clampf(pitch + v, -88.0, 88.0)
 	recoil_accum += v
 	rotate_y(deg_to_rad(h))
+	_punch_vel += Vector2(randf_range(-0.6, 0.6) * v, v * 1.6) * 22.0
 
 
 func _move(delta: float) -> void:
@@ -209,7 +299,7 @@ func _move(delta: float) -> void:
 		var stride := 2.6 if sprinting else 2.0
 		if _step_acc > stride and hs > 0.5:
 			_step_acc = 0.0
-			Sfx.play("step", -12.0 if crouching else (-4.0 if sprinting else -8.0))
+			Sfx.play("step_metal" if _on_metal() else "step", -12.0 if crouching else (-4.0 if sprinting else -8.0))
 			if not crouching:
 				Game.make_noise(global_position, 22.0 if sprinting else 12.0)
 		_bob += hs * delta * (1.15 if sprinting else 1.6)
@@ -226,6 +316,20 @@ func _move(delta: float) -> void:
 	lean_pivot.rotation.z = -lean * 0.2
 	var fov_target: float = Game.settings.fov * lerpf(1.0, weapons.ads_fov_mult(), weapons.ads) * (1.06 if sprinting else 1.0)
 	camera.fov = lerpf(camera.fov, fov_target, minf(1.0, 14.0 * delta))
+
+
+func _on_metal() -> bool:
+	_ray_params.from = global_position + Vector3(0, 0.3, 0)
+	_ray_params.to = global_position + Vector3(0, -0.4, 0)
+	_ray_params.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ray_params)
+	if hit.is_empty() or not hit.collider is Node or (hit.collider as Node).get_child_count() == 0:
+		return false
+	var mi = (hit.collider as Node).get_child(0)
+	if not (mi is MeshInstance3D and mi.material_override is StandardMaterial3D):
+		return false
+	var tex: Texture2D = (mi.material_override as StandardMaterial3D).albedo_texture
+	return tex != null and "metal" in tex.resource_path
 
 
 func _lean_blocked(side: float) -> bool:
@@ -279,6 +383,39 @@ func interact() -> void:
 		interact_target.interact(self)
 
 
+func start_search(l: Lootable) -> void:
+	if healing > 0.0 or dead:
+		return
+	searching = l
+	search_total = l.search_time
+	search_left = l.search_time
+	weapons.lower_for(l.search_time)
+	Sfx.play("mag_out", -8.0)
+
+
+func _update_search(delta: float) -> void:
+	if searching == null:
+		return
+	if not is_instance_valid(searching) or global_position.distance_to(searching.global_position) > 3.0 or is_firing():
+		searching = null
+		weapons.lowered_left = 0.0
+		return
+	search_left -= delta
+	if search_left <= 0.0:
+		var got := searching.finish_search(self)
+		searching = null
+		if got.size() > 0:
+			Sfx.play("pickup", -4.0)
+		loot_taken.emit(got)
+
+
+func backpack_value() -> int:
+	var v := 0
+	for it in backpack:
+		v += it.value
+	return v
+
+
 func start_heal() -> void:
 	if heals <= 0 or hp >= 100.0 or healing > 0.0 or dead:
 		return
@@ -302,7 +439,7 @@ func throw_grenade() -> void:
 
 
 func take_damage(amount: float, source: Vector3) -> void:
-	if dead:
+	if dead or Game.god_mode:
 		return
 	if armor > 0.0:
 		var absorbed := minf(armor, amount * 0.5)
@@ -311,6 +448,8 @@ func take_damage(amount: float, source: Vector3) -> void:
 	hp -= amount
 	shake = minf(1.0, shake + amount / 30.0)
 	healing = 0.0
+	searching = null
+	_punch_vel += Vector2(randf_range(-1, 1), randf_range(-1, 1)) * minf(amount, 30.0) * 3.0
 	Sfx.play("hurt", -6.0)
 	var to_src := source - global_position
 	var local := global_basis.inverse() * to_src

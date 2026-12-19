@@ -33,6 +33,11 @@ var _flash_mesh: MeshInstance3D
 var _flash_t := 0.0
 var _reload_sounds := []
 var _auto_t := 0.0
+var _burst := 0
+var _since_shot := 0.0
+
+## Horizontal recoil pattern per shot (multiplied by recoil_h); learnable like real sprays.
+const PATTERN_H := [0.0, 0.3, 0.5, 0.2, -0.4, -0.7, -0.5, 0.2, 0.6, 0.9, 0.5, -0.2, -0.6, -0.9, -0.4, 0.3]
 var _auto_on := false
 
 const SWITCH_TIME := 0.45
@@ -266,6 +271,9 @@ func _process(delta: float) -> void:
 	if player == null or player.dead:
 		return
 	cooldown -= delta
+	_since_shot += delta
+	if _since_shot > 0.25:
+		_burst = 0
 	switch_left = maxf(0.0, switch_left - delta)
 	lowered_left = maxf(0.0, lowered_left - delta)
 	bloom = maxf(0.0, bloom - delta * 3.0)
@@ -370,8 +378,14 @@ func _fire() -> void:
 		if fx:
 			fx.tracer(muzzle_pos, end)
 	bloom = minf(bloom + float(d.bloom), float(d.bloom_max))
-	var rv: float = d.recoil_v * lerpf(1.0, 0.7, ads) * (0.8 if player.crouching else 1.0)
-	player.add_recoil(rv * randf_range(0.85, 1.1), randf_range(-1.0, 1.0) * d.recoil_h * lerpf(1.0, 0.7, ads))
+	var stance := (0.8 if player.crouching else 1.0) * lerpf(1.0, 0.72, ads)
+	var climb := 1.0 + minf(_burst, 10) * 0.05
+	var rv: float = d.recoil_v * stance * climb
+	var rh: float = d.recoil_h * stance * (PATTERN_H[_burst % PATTERN_H.size()] + randf_range(-0.2, 0.2))
+	player.add_recoil(rv * randf_range(0.92, 1.05), rh)
+	player.shake = minf(0.35, player.shake + rv * 0.04)
+	_burst += 1
+	_since_shot = 0.0
 	_kick_vel += 9.0 + rv * 3.0
 	_flash_t = 0.05
 	_flash_mesh.global_position = muzzle_pos
@@ -414,6 +428,13 @@ func _animate(delta: float) -> void:
 	pos.z += _kick * 0.05
 	rot.x += _kick * 0.08 * (1.0 - ads * 0.5)
 	pos.y -= _land * 0.04
+	# breathing sway and strafe tilt
+	var tt := Time.get_ticks_msec() * 0.001
+	var breathe := 1.0 - ads * 0.75
+	pos += Vector3(sin(tt * 1.1) * 0.003, sin(tt * 2.2) * 0.002, 0) * breathe
+	rot += Vector3(sin(tt * 2.2) * 0.004, sin(tt * 1.1) * 0.006, 0) * breathe
+	var lv := player.global_basis.inverse() * player.velocity
+	rot.z += clampf(-lv.x * 0.025, -0.08, 0.08) * (1.0 - ads * 0.6)
 	var hs := Vector2(player.velocity.x, player.velocity.z).length()
 	var t := Time.get_ticks_msec() * 0.001
 	var bob := clampf(hs / Player.SPRINT, 0.0, 1.0) * (1.0 - ads * 0.9)

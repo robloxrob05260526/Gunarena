@@ -1,0 +1,29 @@
+extends Node3D
+## Debug: builds only the level and saves views. godot res://tools/scenery.tscn -- --sky=160 --sun=-38,35
+
+func _ready() -> void:
+	var lvl := Level.new()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sky="):
+			lvl.sky_yaw = float(a.substr(6))
+	add_child(lvl)
+	lvl.build()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sun="):
+			var v := a.substr(6).split_floats(",")
+			lvl.sun.rotation_degrees = Vector3(v[0], v[1], 0)
+	var cam := Camera3D.new()
+	cam.fov = 75
+	add_child(cam)
+	var views := [
+		["spawn", Vector3(0, 1.6, 52), Vector3(0, 1.4, 0)],
+		["yard", Vector3(8, 1.6, -14), Vector3(4, 1.5, -40)],
+		["warehouse", Vector3(-20, 1.6, 0), Vector3(-40, 2.0, -4)],
+		["office", Vector3(14, 1.6, 14), Vector3(32, 2.5, 4)],
+	]
+	for v in views:
+		cam.look_at_from_position(v[1], v[2])
+		await get_tree().create_timer(0.4).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("/tmp/scn_%s.jpg" % v[0], 0.88)
+	get_tree().quit()

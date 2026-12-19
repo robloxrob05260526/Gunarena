@@ -45,7 +45,7 @@ func _ready() -> void:
 	var title := UiKit.label("GUNARENA", 120, UiKit.INK)
 	title.add_theme_font_override("font", load("res://assets/fonts/Rajdhani-Bold.ttf"))
 	_main.add_child(title)
-	_main.add_child(UiKit.label("港區撤離行動", 40, UiKit.ACCENT))
+	_main.add_child(UiKit.label("港區突襲　搜刮・撤離", 40, UiKit.ACCENT))
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 30
 	_main.add_child(spacer)
@@ -78,7 +78,7 @@ func _ready() -> void:
 
 func _refresh() -> void:
 	_diff_btn.text = "難度：" + DIFF[Game.settings.difficulty]
-	_best.text = "最高分 %d" % Game.best_score
+	_best.text = "倉庫資產 ¥%s　　最高分 %d" % [Hud.money(Game.stash_value), Game.best_score]
 
 
 func _show_result() -> void:
@@ -93,7 +93,7 @@ func _show_result() -> void:
 	v.add_child(UiKit.label("撤離成功" if r.win else "行動失敗", 56, UiKit.ACCENT if r.win else Color(0.92, 0.3, 0.25)))
 	var rows := [
 		["得分", str(r.score)], ["擊殺", str(r.kills)], ["爆頭", str(r.headshots)],
-		["情報", "%d / %d" % [r.intel, r.intel_total]], ["命中率", "%d%%" % int(r.accuracy * 100.0)],
+		["帶出價值", "¥" + Hud.money(r.get("extracted_value", 0))], ["命中率", "%d%%" % int(r.accuracy * 100.0)],
 		["用時", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60]],
 	]
 	for row in rows:
@@ -128,6 +128,7 @@ func _build_settings() -> void:
 	_slider(v, "解析度比例", "render_scale", 0.5, 1.0, 0.05)
 	_slider(v, "音量", "master_volume", 0.0, 1.0, 0.05)
 	_choice(v, "畫質", "quality", QUALITY)
+	_toggle(v, "輔助瞄準", "aim_assist")
 	_toggle(v, "自動開火（準星對準敵人時）", "auto_fire")
 	_toggle(v, "左側開火鍵", "left_fire_button")
 	_toggle(v, "反轉上下視角", "invert_y")

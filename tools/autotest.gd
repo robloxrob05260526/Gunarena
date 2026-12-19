@@ -18,6 +18,7 @@ func _ready() -> void:
 	if "--touch" in OS.get_cmdline_user_args():
 		Game.is_touch = true
 	DirAccess.make_dir_recursive_absolute(out)
+	Game.god_mode = true
 	var menu := Menu.new()
 	main.add_child(menu)
 	await get_tree().create_timer(0.8).timeout
@@ -31,6 +32,17 @@ func _ready() -> void:
 	await get_tree().create_timer(1.5).timeout
 	_shot("spawn")
 	var p := m.player
+	# search a container
+	for c in m.get_children():
+		if c is Lootable:
+			p.global_position = c.global_position + Vector3(0, 0.1, 1.6)
+			await get_tree().create_timer(0.3).timeout
+			p.start_search(c)
+			await get_tree().create_timer(c.search_time + 0.5).timeout
+			print("AUTOTEST loot backpack=", p.backpack.size(), " value=", p.backpack_value())
+			_shot("loot")
+			break
+	p.global_position = m.level.player_spawn.origin
 	# walk forward and fire a burst
 	p.touch_move = Vector2(0, -1)
 	await get_tree().create_timer(1.5).timeout
@@ -97,6 +109,8 @@ func _ready() -> void:
 
 
 func _shot(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	if img:

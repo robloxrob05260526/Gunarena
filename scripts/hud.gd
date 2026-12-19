@@ -31,7 +31,8 @@ var _hit_kill := false
 var _hit_head := false
 var _dmg: Array = []   # [angle, life]
 var _extract := -1.0
-var _extract_on := false
+var _extract_secs := 0.0
+var _hit_scale := 1.0
 var _banner_t := 0.0
 
 
@@ -197,7 +198,8 @@ func bind(p_match: Match) -> void:
 	m = p_match
 	m.player.damaged.connect(func(a, amt): _dmg.append([a, 1.2]))
 	m.player.weapons.hit_confirmed.connect(func(head, killed):
-		_hit_t = 0.25 if killed else 0.15
+		_hit_t = 0.3 if killed else 0.16
+		_hit_scale = 1.8 if killed else 1.3
 		_hit_kill = killed
 		_hit_head = head
 		Sfx.play("kill" if killed else ("headshot" if head else "hitmarker"), -4.0))
@@ -215,9 +217,18 @@ func set_objective(t: String) -> void:
 	objective_lbl.text = "◆ " + t
 
 
-func set_extract(p: float, on_pad: bool) -> void:
+func set_extract(p: float, secs: float) -> void:
 	_extract = p
-	_extract_on = on_pad
+	_extract_secs = secs
+
+
+static func money(v: int) -> String:
+	var s := str(v)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
 
 
 func banner(title: String, sub: String) -> void:
@@ -226,8 +237,8 @@ func banner(title: String, sub: String) -> void:
 	_banner_t = 3.5
 
 
-func kill_feed(text: String, highlight: bool) -> void:
-	var l := _label(26, ACCENT if highlight else INK, Vector2.ZERO, null, feed)
+func kill_feed(text: String, color: Color = INK) -> void:
+	var l := _label(28, color, Vector2.ZERO, null, feed)
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var t := create_tween()
@@ -246,6 +257,7 @@ func _process(delta: float) -> void:
 	var p := m.player
 	var w := p.weapons
 	_hit_t -= delta
+	_hit_scale = lerpf(_hit_scale, 1.0, minf(1.0, delta * 14.0))
 	for d in _dmg:
 		d[1] -= delta
 	_dmg = _dmg.filter(func(d): return d[1] > 0.0)
@@ -255,8 +267,10 @@ func _process(delta: float) -> void:
 	reserve_lbl.text = "/ %d" % s.reserve
 	weapon_lbl.text = "%s  ·  %s" % [w.def().name, w.mode_name()]
 	var prompt := ""
-	if p.interact_target and is_instance_valid(p.interact_target):
-		prompt = ("點擊 拾取" if Game.is_touch else "[F] ") + p.interact_target.prompt
+	if p.searching:
+		prompt = "%s… %.1f" % [p.searching.prompt, maxf(p.search_left, 0.0)]
+	elif p.interact_target and is_instance_valid(p.interact_target):
+		prompt = ("" if Game.is_touch else "[F] ") + p.interact_target.prompt
 	elif p.healing > 0.0:
 		prompt = "治療中… %.1f" % p.healing
 	elif w.is_reloading():
@@ -286,12 +300,15 @@ func _draw_hud() -> void:
 		c.draw_circle(center, 2.0, Color(1, 1, 1, 0.9))
 	elif w.ads >= 0.5 and not w.has_scope():
 		c.draw_circle(center, 3.0, RED)
-	# hit marker
+	# hit marker: pops on each hit, red X on a kill, gold on a headshot
 	if _hit_t > 0.0:
 		var col := RED if _hit_kill else (ACCENT if _hit_head else INK)
-		var r := 10.0 + (1.0 - _hit_t * 4.0) * 4.0
+		col.a = clampf(_hit_t * 6.0, 0.0, 1.0)
+		var r := 9.0 * _hit_scale
+		var len := (16.0 if _hit_kill else 11.0) * _hit_scale
 		for dv in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			c.draw_line(center + dv * r, center + dv * (r + 12.0), col, 3.0)
+			c.draw_line(center + dv * r, center + dv * (r + len), Color(0, 0, 0, col.a * 0.5), 6.0)
+			c.draw_line(center + dv * r, center + dv * (r + len), col, 3.5 if _hit_kill else 2.5)
 	# damage direction
 	for d in _dmg:
 		var a: float = d[0]
@@ -305,10 +322,20 @@ func _draw_hud() -> void:
 	_draw_waypoints(c, size)
 	if _extract >= 0.0:
 		var bw := 520.0
-		var r := Rect2(center.x - bw * 0.5, 170, bw, 14)
+		var r := Rect2(center.x - bw * 0.5, 190, bw, 14)
 		c.draw_rect(r, Color(0, 0, 0, 0.5))
-		c.draw_rect(Rect2(r.position, Vector2(bw * clampf(_extract, 0, 1), r.size.y)), ACCENT if _extract_on else DIM)
-		c.draw_string(get_theme_default_font(), Vector2(center.x - bw * 0.5, 160), "撤離進度" if _extract_on else "回到撤離點！", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
+		c.draw_rect(Rect2(r.position, Vector2(bw * clampf(_extract, 0, 1), r.size.y)), ACCENT)
+		c.draw_string(get_theme_default_font(), Vector2(center.x - bw * 0.5, 180), "撤離中　%.1f 秒" % maxf(_extract_secs, 0.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
+	if p.searching:
+		var sw := 300.0
+		var sr := Rect2(center.x - sw * 0.5, center.y + 150, sw, 8)
+		c.draw_rect(sr, Color(0, 0, 0, 0.5))
+		c.draw_rect(Rect2(sr.position, Vector2(sw * (1.0 - p.search_left / p.search_total), 8)), INK)
+	# raid clock and backpack
+	var tl := maxf(m.time_left, 0.0)
+	c.draw_string(num_font, Vector2(center.x - 60, 112), "%02d:%02d" % [int(tl) / 60, int(tl) % 60], HORIZONTAL_ALIGNMENT_CENTER, 120, 32, RED if tl < 120.0 else INK)
+	var bag := "背包 ¥%s　%d/%d" % [money(p.backpack_value()), p.backpack.size(), Player.BACKPACK_SLOTS]
+	c.draw_string(get_theme_default_font(), Vector2(40, 150), bag, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
 	# stamina
 	if p.stamina < 99.0:
 		c.draw_rect(Rect2(center.x - 60, size.y - 30, 120 * p.stamina / 100.0, 4), Color(1, 1, 1, 0.6))
@@ -335,8 +362,8 @@ func _draw_compass(c: Control, size: Vector2) -> void:
 			c.draw_string(num_font, Vector2(x - 14, y + 30), names[deg], HORIZONTAL_ALIGNMENT_CENTER, 28, 26, ACCENT if deg == 0 else INK)
 		else:
 			c.draw_line(Vector2(x, y + 4), Vector2(x, y + 14), DIM, 2.0)
-	for pt in m.objective_points():
-		var to: Vector3 = pt - m.player.global_position
+	for wp in m.objective_points():
+		var to: Vector3 = wp[0] - m.player.global_position
 		var bearing := fposmod(rad_to_deg(atan2(to.x, -to.z)), 360.0)
 		var dd := clampf(wrapf(bearing - yaw, -180.0, 180.0), -60.0, 60.0)
 		var x := size.x * 0.5 + dd * px_per_deg
@@ -361,7 +388,8 @@ func _draw_vitals(c: Control, size: Vector2) -> void:
 
 func _draw_waypoints(c: Control, size: Vector2) -> void:
 	var cam := m.player.camera
-	for pt in m.objective_points():
+	for o in m.objective_points():
+		var pt: Vector3 = o[0]
 		var wp: Vector3 = pt + Vector3(0, 1.2, 0)
 		if cam.is_position_behind(wp):
 			continue
@@ -371,4 +399,4 @@ func _draw_waypoints(c: Control, size: Vector2) -> void:
 		sp = sp.clamp(Vector2(40, 90), size - Vector2(40, 90))
 		var d := m.player.global_position.distance_to(pt)
 		c.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -12), sp + Vector2(10, 0), sp + Vector2(0, 12), sp + Vector2(-10, 0)]), ACCENT)
-		c.draw_string(num_font, sp + Vector2(-30, 36), "%dm" % int(d), HORIZONTAL_ALIGNMENT_CENTER, 60, 24, INK)
+		c.draw_string(get_theme_default_font(), sp + Vector2(-80, 40), "%s %dm" % [o[1], int(d)], HORIZONTAL_ALIGNMENT_CENTER, 160, 22, INK)

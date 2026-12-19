@@ -47,8 +47,9 @@ func _layout() -> void:
 	}
 	if Game.settings.left_fire_button:
 		buttons["fire_l"] = {"pos": Vector2(170, s.y * 0.38), "r": 62.0, "label": "開火"}
-	if player.interact_target:
-		buttons["interact"] = {"pos": Vector2(s.x * 0.62, s.y * 0.58), "r": 60.0, "label": "拾取"}
+	if player.interact_target and is_instance_valid(player.interact_target):
+		var lbl: String = player.interact_target.prompt
+		buttons["interact"] = {"pos": Vector2(s.x * 0.62, s.y * 0.58), "r": 64.0, "label": lbl.substr(0, 2) if lbl.length() > 4 else lbl}
 
 
 func _input(event: InputEvent) -> void:
@@ -106,7 +107,9 @@ func _touch_move(i: int, pos: Vector2) -> void:
 
 
 func _look(d: Vector2) -> void:
-	player.look_delta += d * Game.settings.touch_sensitivity * player.aim_sens_mult()
+	# response curve: slow swipes stay precise, fast flicks turn further
+	var gain := 1.0 + clampf((d.length() - 3.0) / 35.0, 0.0, 1.0) * 0.8
+	player.look_delta += d * gain * Game.settings.touch_sensitivity * player.aim_sens_mult()
 
 
 func _touch_up(i: int) -> void:

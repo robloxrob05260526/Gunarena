@@ -248,6 +248,7 @@ func take_hit(dmg: float, pos: Vector3, dir: Vector3, head_mult: float, attacker
 		dmg *= head_mult
 	hp -= dmg
 	hurt_t = 0.15
+	fire_cd = maxf(fire_cd, 0.3)  # flinch: being hit delays return fire
 	if attacker is Player:
 		last_known = attacker.global_position
 		awareness = 1.0
