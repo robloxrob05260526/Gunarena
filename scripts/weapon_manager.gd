@@ -98,8 +98,15 @@ func _make_view_model(d: Dictionary) -> Node3D:
 				if nm == h or (h == h.to_lower() and h in nm.to_lower()):
 					(n as Node3D).visible = false
 		var box := Assets.aabb_of(root)
+		# models have the muzzle at z = 0 and the stock towards +Z: slide the
+		# gun forward so that when aiming the rear sight is 30 cm from the eye
+		if d.has("rear_z"):
+			gun.position.z = -0.3 - float(d.ads_z) - float(d.rear_z)
+			box = Assets.aabb_of(root)
 		var sight_y := box.end.y + float(d.sight_offset)
-		if d.sight != "":
+		if d.has("sight_y"):
+			sight_y = float(d.sight_y)
+		elif d.sight != "":
 			for n in inst.find_children("*", "MeshInstance3D", true, false):
 				if String(d.sight).to_lower() in String(n.name).to_lower():
 					var sb := _aabb_in(root, n as MeshInstance3D)
@@ -109,6 +116,8 @@ func _make_view_model(d: Dictionary) -> Node3D:
 		var m := Marker3D.new()
 		m.name = "Muzzle"
 		m.position = Vector3(0, sight_y - 0.045, box.position.z)
+		if d.has("rear_z"):
+			m.position = Vector3(0, 0, gun.position.z)  # bore line is the model origin
 		root.add_child(m)
 	else:
 		_greybox_gun(root, d)
@@ -391,6 +400,8 @@ func _fire() -> void:
 	_flash_mesh.global_position = muzzle_pos
 	_flash_mesh.rotation.z = randf() * TAU
 	Sfx.play(d.sound, -2.0)
+	# outdoor echo tail after the crack, as real recordings have
+	Sfx.play("tail_heavy" if d.id == "sniper" else "tail_rifle", -9.0 if d.id != "sniper" else -4.0)
 	if d.modes[s.mode] == "bolt" and s.ammo > 0:
 		get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play("bolt", -4.0))
 	Game.make_noise(player.global_position, 90.0)

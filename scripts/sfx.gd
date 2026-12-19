@@ -14,12 +14,14 @@ const ALIASES := {
 	"mag_out": ["metal_clink"], "mag_in": ["mag_insert"], "bolt": ["bolt_action_clicks"],
 	"dry_fire": ["metal_clink_01"], "weapon_switch": ["metal_clink_02"], "fire_mode": ["ui_mouseclick"],
 	"step": ["step_concrete"], "step_metal": ["step_metal"], "land": ["step_concrete"],
-	"impact_concrete": ["rock_hit", "wood_hit"], "impact_metal": ["metal_hit", "metal_bing", "metal_bong"],
+	"impact_concrete": ["imp_conc"], "impact_metal": ["imp_metal", "metal_hit"], "impact_flesh": ["imp_flesh"],
+	"tail_rifle": ["tail_rifle"], "tail_heavy": ["tail_heavy"], "whiz": ["whiz"], "ricochet": ["ric"],
+	"bodyfall": ["bodyfall"], "distant_fire": ["dist"], "firefight": ["firefight"], "step_gravel": ["st_grav"],
 	"explosion": ["fw_cannon"], "debris": ["impact_wall_debris"], "grenade_bounce": ["metal_clink"],
 	"hitmarker": ["ui_click1"], "headshot": ["ui_switch2"], "kill": ["ui_switch1"],
 	"ui_hover": ["ui_rollover"], "ui_click": ["ui_click2", "ui_click3"],
 	"pickup": ["ui_switch7"], "objective": ["ui_switch7"], "grenade_pin": ["metal_clink_03"],
-	"ambience": ["outdoor_wind_loop"], "waves": ["sea_waves"], "gull": ["seagull"],
+	"ambience": ["amb_wind", "outdoor_wind_loop"], "waves": ["sea_waves"], "gull": ["seagull"],
 }
 
 var _variants := {}      # name -> Array[AudioStream]

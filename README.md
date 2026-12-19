@@ -36,3 +36,9 @@
 - `tools/autotest.gd`：自動冒煙測試，`godot -- --autotest --out=/tmp/shots` 會跑一局並存截圖
 
 角色使用 Quaternius 角色與動作庫，透過 `assets/models/characters/bone_map_*.tres` 在匯入時重定向到 Godot 的人形骨架。
+
+## 素材與檔案大小
+
+- 模型大多取自同作者的 [Gray-arena](https://github.com/robloxrob05260526/Gray-arena) 已壓縮好的 glb（CC0 / CC BY，來源見 `assets/CREDITS.md`），用 `tools/pipeline/build_models.sh` 重建。
+- 貼圖：顏色 1024 px、法線與 ARM 512 px；音效為單聲道 OGG；中文字型只保留遊戲用到的字（改了中文字後執行 `python3 tools/pipeline/subset_font.py`）。
+- Android 匯出為 release 版，遊戲資料約 36 MB。

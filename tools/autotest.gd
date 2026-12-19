@@ -95,11 +95,16 @@ func _ready() -> void:
 		p.rotation.y = 0.0
 		p.pitch = 0.0
 		await get_tree().create_timer(0.7).timeout
-		_shot("gun_%d_hip" % i)
+		await _shot("gun_%d_hip" % i)
 		p.touch_aim = true
-		await get_tree().create_timer(0.6).timeout
-		_shot("gun_%d_ads" % i)
+		await get_tree().create_timer(1.2).timeout
+		await _shot("gun_%d_ads" % i)
+		var vm: Node3D = p.weapons.slots[i].node
+		print("AUTOTEST vm ", i, " pos=", vm.position, " gun=", vm.get_node("Gun").position, " ads=", p.weapons.ads, " sight=", vm.get_meta("sight_y"))
 		p.touch_aim = false
+	if "--guns" in OS.get_cmdline_user_args():
+		get_tree().quit()
+		return
 	# let the AI fight for a while
 	await get_tree().create_timer(6.0).timeout
 	_shot("combat")

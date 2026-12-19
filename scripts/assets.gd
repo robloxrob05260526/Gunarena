@@ -18,50 +18,73 @@ const MATERIALS := {
 	"wall": ["concrete_wall_008", Color(0.66, 0.64, 0.6), 3.0],
 	"metal": ["metal_plate", Color(0.32, 0.33, 0.35), 2.0],
 	"rust": ["rusty_metal_02", Color(0.42, 0.25, 0.15), 2.0],
-	"container": ["container_side", Color(0.75, 0.75, 0.75), 2.6],
+	"container": ["rusty_metal_02", Color(0.75, 0.75, 0.75), 2.6],
 	"wood": ["brown_planks_05", Color(0.55, 0.4, 0.25), 2.0],
-	"planks": ["dark_planks", Color(0.3, 0.24, 0.18), 2.0],
 	"roof": ["corrugated_iron_02", Color(0.35, 0.37, 0.4), 2.5],
 	"rusty_roof": ["rusty_corrugated_iron", Color(0.45, 0.3, 0.2), 2.5],
-	"shutter": ["painted_metal_shutter", Color(0.4, 0.42, 0.45), 3.0],
-	"grate": ["metal_grate_rusty", Color(0.3, 0.25, 0.2), 1.5],
 	"water": ["", Color(0.05, 0.12, 0.15), 8.0],
 }
 
 ## logical model -> path under assets/models
 const MODELS := {
-	"weapon_ar": "weapons/m4a1/M4A1.fbx",
-	"weapon_ak": "weapons/ak_loafbrr/AK.gltf",
-	"weapon_sniper": "polyhaven/bolt_action_rifle_7_62/bolt_action_rifle_7_62.gltf",
-	"weapon_pistol": "polyhaven/service_pistol/service_pistol.gltf",
-	"soldier": "characters/quaternius_ubc/Superhero_Male_FullBody.gltf",
+	"weapon_ar": "guns/fp/ar.glb",
+	"weapon_ak": "guns/fp/k47.glb",
+	"weapon_sniper": "guns/fp/s98.glb",
+	"tp_ar": "guns/tp/ar.glb",
+	"tp_ak": "guns/tp/k47.glb",
+	"soldier": "soldier/soldier.glb",
 	"anim_library": "characters/quaternius_ual/AnimationLibrary_Godot_Standard.gltf",
-	"crate": "polyhaven/wooden_military_crate/wooden_military_crate.gltf",
-	"crate_old": "polyhaven/old_military_crate/old_military_crate.gltf",
-	"crate_small": "polyhaven/wooden_crate_02/wooden_crate_02.gltf",
-	"crate_plastic": "polyhaven/plastic_crate_03/plastic_crate_03.gltf",
-	"barrel": "polyhaven/barrel_03/barrel_03.gltf",
-	"tote": "polyhaven/industrial_pastic_container/industrial_pastic_container.gltf",
-	"car": "polyhaven/covered_car/covered_car.gltf",
-	"street_lamp": "polyhaven/street_lamp_01/street_lamp_01.gltf",
-	"jerrycan": "polyhaven/metal_jerrycan/metal_jerrycan.gltf",
-	"jerrycan_green": "polyhaven/metal_jerrycan_green/metal_jerrycan_green.gltf",
-	"propane": "polyhaven/propane_tank/propane_tank.gltf",
-	"lpg": "polyhaven/small_lpg_tank/small_lpg_tank.gltf",
-	"pipes": "polyhaven/modular_industrial_pipes_01/modular_industrial_pipes_01.gltf",
-	"utility_box": "polyhaven/utility_box_01/utility_box_01.gltf",
-	"utility_box_2": "polyhaven/utility_box_02/utility_box_02.gltf",
-	"toolbox": "polyhaven/metal_toolbox/metal_toolbox.gltf",
-	"hand_truck": "polyhaven/hand_truck/hand_truck.gltf",
-	"lifebuoy": "polyhaven/lifebuoy/lifebuoy.gltf",
-	"buoy": "polyhaven/ocean_buoy/ocean_buoy.gltf",
-	"pickup_ammo": "polyhaven/ammo_box/ammo_box.gltf",
-	"pickup_med": "polyhaven/medical_box/medical_box.gltf",
-	"pickup_grenade": "polyhaven/ammo_box/ammo_box.gltf",
-	"pickup_intel": "polyhaven/metal_toolbox/metal_toolbox.gltf",
+	"crate": "props/wooden_military_crate.glb",
+	"crate_old": "props/old_military_crate.glb",
+	"barrel": "props/barrel_03.glb",
+	"tote": "props/plastic_crate_02.glb",
+	"car": "props/m5_car.glb",
+	"street_lamp": "props/m5_lamp.glb",
+	"jerrycan": "props/metal_jerrycan.glb",
+	"jerrycan_green": "props/metal_jerrycan.glb",
+	"propane": "props/propane_tank.glb",
+	"lpg": "props/small_lpg_tank.glb",
+	"generator": "props/portable_generator.glb",
+	"barrier": "props/concrete_road_barrier_02.glb",
+	"barrier_2": "props/m5_barrier.glb",
+	"utility_box": "props/m5_ubox.glb",
+	"utility_box_2": "props/utility_box_02.glb",
+	"power_box": "props/c_pbox.glb",
+	"toolbox": "props/metal_toolbox.glb",
+	"hand_truck": "props/c_cart.glb",
+	"shelf": "props/c_shelf.glb",
+	"extinguisher": "props/c_ext.glb",
+	"hang_lamp": "props/c_hlamp.glb",
+	"aircon": "props/m5_aircon.glb",
+	"hydrant": "props/m5_hydrant.glb",
+	"trash": "props/m5_trash.glb",
+	"tyre": "props/m5_tyre.glb",
+	"cement": "props/m5_cement.glb",
+	"trashbag": "props/m5_bag.glb",
+	"lifebuoy": "props/lifebuoy.glb",
+	"buoy": "props/ocean_buoy.glb",
+	"container": "vehicles/v_cont.glb",
+	"truck": "vehicles/v_ural.glb",
+	"van": "vehicles/v_van.glb",
+	"wreck_1": "vehicles/v_wreck1.glb",
+	"wreck_2": "vehicles/v_wreck2.glb",
+	"burnt_1": "vehicles/v_burnt1.glb",
+	"burnt_2": "vehicles/v_burnt2.glb",
+	"safe": "loot/safe_kp.glb",
+	"safe_heavy": "loot/safe_heavy.glb",
+	"loot_toolbox": "loot/tool_red.glb",
+	"loot_toolbox_2": "loot/tool_blue.glb",
+	"weapon_crate": "loot/wpn_green.glb",
+	"weapon_case": "loot/wpn_case.glb",
+	"ammo_crate": "loot/wpn_wood.glb",
+	"file_cabinet": "loot/drw_green.glb",
+	"pickup_ammo": "props/ammo_box.glb",
+	"pickup_med": "props/medical_box.glb",
+	"pickup_grenade": "props/ammo_box.glb",
+	"pickup_intel": "props/metal_toolbox.glb",
 }
 
-const SKY := "res://assets/hdri/simons_town_harbour_2k.hdr"
+const SKY := "res://assets/sky/sky.jpg"
 
 var _materials := {}
 var _tinted := {}
@@ -130,6 +153,18 @@ func tinted(name: String, tint: Color) -> StandardMaterial3D:
 	return _tinted[key]
 
 
+## Multiplies every surface colour of a model instance (painted containers).
+static func tint_model(inst: Node, tint: Color) -> void:
+	for c in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(i) as BaseMaterial3D
+			if src:
+				var m: BaseMaterial3D = src.duplicate()
+				m.albedo_color = src.albedo_color * tint
+				mi.set_surface_override_material(i, m)
+
+
 func has_model(name: String) -> bool:
 	return MODELS.has(name) and ResourceLoader.exists(MODEL_DIR + MODELS[name])
 
@@ -142,8 +177,6 @@ func model(name: String) -> Node3D:
 	if ps == null:
 		return null
 	var inst: Node3D = ps.instantiate()
-	if name == "weapon_ar":
-		_apply_m4_material(inst)
 	return inst
 
 
@@ -171,22 +204,6 @@ static func aabb_of(root: Node) -> AABB:
 		out = b if first else out.merge(b)
 		first = false
 	return out
-
-
-func _apply_m4_material(inst: Node3D) -> void:
-	var dir := MODEL_DIR + "weapons/m4a1/"
-	if not ResourceLoader.exists(dir + "M4A1_Base_Color.png"):
-		return
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(dir + "M4A1_Base_Color.png")
-	m.normal_enabled = true
-	m.normal_texture = load(dir + "M4A1_Normal.png")
-	m.metallic = 1.0
-	m.metallic_texture = load(dir + "M4A1_Metallic.png")
-	m.roughness = 1.0
-	m.roughness_texture = load(dir + "M4A1_Roughness.png")
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = m
 
 
 func sky_texture() -> Texture2D:

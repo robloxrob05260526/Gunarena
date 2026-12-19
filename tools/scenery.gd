@@ -21,6 +21,14 @@ func _ready() -> void:
 		["warehouse", Vector3(-20, 1.6, 0), Vector3(-40, 2.0, -4)],
 		["office", Vector3(14, 1.6, 14), Vector3(32, 2.5, 4)],
 	]
+	var to_sun := lvl.sun.global_basis.z.normalized()
+	views.append(["sun", Vector3(0, 2, 0), Vector3(0, 2, 0) + to_sun * 10.0])
+	views.append(["parking", Vector3(-6, 1.7, 50), Vector3(-20, 1.0, 40)])
+	if "--sky-probe" in OS.get_cmdline_user_args():
+		views.clear()
+		for i in 8:
+			var a := TAU * i / 8.0
+			views.append(["probe%d" % i, Vector3(0, 30, 0), Vector3(0, 30, 0) + Vector3(sin(a), 0.8, -cos(a))])
 	for v in views:
 		cam.look_at_from_position(v[1], v[2])
 		await get_tree().create_timer(0.4).timeout

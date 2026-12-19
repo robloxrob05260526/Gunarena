@@ -114,14 +114,11 @@ func _build_model() -> void:
 		_map_animations()
 		_dress(inst)
 		var skel: Skeleton3D = inst.find_child("GeneralSkeleton", true, false)
-		var gun := Assets.model("weapon_ak")
+		var gun := Assets.model("tp_ak" if randf() < 0.6 else "tp_ar")
 		if skel and gun:
 			_hand = BoneAttachment3D.new()
 			_hand.bone_name = "RightHand"
 			skel.add_child(_hand)
-			for n in gun.find_children("*", "Node3D", true, false):
-				if String(n.name) in ["Bullet", "BulletBox", "BulletFired", "Magazine"]:
-					(n as Node3D).visible = false
 			model.add_child(gun)
 			gun.top_level = true
 			_gun_model = gun
@@ -132,7 +129,7 @@ func _build_model() -> void:
 	_muzzle = Marker3D.new()
 	if _gun_model:
 		_gun_model.add_child(_muzzle)
-		_muzzle.position = Vector3(0.62, 0.05, 0.0)
+		_muzzle.position = Vector3.ZERO  # gun models have the muzzle at their origin
 	else:
 		_muzzle.position = Vector3(0.22, 1.42, -0.75)
 		model.add_child(_muzzle)
@@ -181,26 +178,12 @@ func _greybox_body() -> void:
 	add.call("gun", gun, Vector3(0.2, 0.5, -0.3), gear, torso)
 
 
-static var _suit: StandardMaterial3D
-
-
-## The base character is a bare body; give it a one-piece dark tactical suit
-## and balaclava look (keeps the original normal map for folds and muscles).
+## The soldier model already wears a full uniform and gear; tint it a little
+## so squads do not look cloned.
 func _dress(inst: Node3D) -> void:
-	if _suit == null:
-		_suit = StandardMaterial3D.new()
-		_suit.albedo_color = Color(0.16, 0.17, 0.14)
-		_suit.roughness = 0.92
-		var nrm := "res://assets/models/characters/quaternius_ubc/T_Superhero_Male_Normal.png"
-		if ResourceLoader.exists(nrm):
-			_suit.normal_enabled = true
-			_suit.normal_texture = load(nrm)
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var n := String(mi.name)
-		if n == "Eyes" or n == "Eyebrows":
-			(mi as MeshInstance3D).visible = false
-		else:
-			(mi as MeshInstance3D).material_override = _suit
+	# the atlas is quite dark; lift it into olive / tan / urban grey kits
+	var tints := [Color(1.7, 1.75, 1.35), Color(1.9, 1.7, 1.4), Color(1.6, 1.65, 1.75)]
+	Assets.tint_model(inst, tints[randi() % tints.size()])
 
 
 static func animation_library() -> AnimationLibrary:
@@ -270,6 +253,7 @@ func _die(dir: Vector3, head: bool) -> void:
 	collision_mask = 1
 	velocity = Vector3.ZERO
 	_gun_flash.light_energy = 0.0
+	get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(self): Sfx.play_at("bodyfall", global_position, -4.0, 1.0, 30.0))
 	if anim and anim_map.has("death"):
 		anim.play(anim_map.death, 0.1)
 	else:
@@ -467,6 +451,13 @@ func _shoot() -> void:
 			fx.impact(res.position, res.normal, res.collider)
 	if fx:
 		fx.tracer(muzzle, stop)
+	# near miss: bullet passes close to the player's head
+	if target and (res.is_empty() or res.collider != target):
+		var head: Vector3 = target.global_position + Vector3(0, 1.6, 0)
+		var t := clampf((head - muzzle).dot(dir), 0.0, muzzle.distance_to(stop))
+		var closest := muzzle + dir * t
+		if closest.distance_to(head) < 2.5:
+			Sfx.play_at("whiz", closest, -2.0, randf_range(0.9, 1.1), 20.0)
 	_gun_flash.light_energy = 2.5
 	get_tree().create_timer(0.05).timeout.connect(func(): if is_instance_valid(_gun_flash): _gun_flash.light_energy = 0.0)
 	Sfx.play_at("enemy_shot", muzzle, 0.0, 1.0, 160.0)
@@ -560,11 +551,11 @@ func _face(p: Vector3, delta: float, rate: float) -> void:
 func _update_gun() -> void:
 	if _gun_model == null or _hand == null:
 		return
-	var fwd := -model.global_basis.z
-	var b := model.global_basis * Basis(Vector3.UP, PI * 0.5)
+	# third-person guns: muzzle at the origin, stock towards +Z, grip ~0.5 m back
+	var b := model.global_basis.orthonormalized()
 	if dead:
-		b = _hand.global_basis * Basis(Vector3.UP, PI * 0.5)
-	_gun_model.global_transform = Transform3D(b, _hand.global_position - fwd * 0.12 + Vector3(0, -0.06, 0))
+		b = _hand.global_basis.orthonormalized() * Basis(Vector3.RIGHT, -PI * 0.5)
+	_gun_model.global_transform = Transform3D(b, _hand.global_position + b * Vector3(0, 0.07, -0.5))
 
 
 func _process(_delta: float) -> void:

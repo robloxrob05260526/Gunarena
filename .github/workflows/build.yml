@@ -79,7 +79,11 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p build/android
-          ~/godot/godot --headless --export-debug "Android" build/android/Gunarena.apk
+          # release build (no debug symbols, much smaller), signed with the CI key
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="android"
+          ~/godot/godot --headless --export-release "Android" build/android/Gunarena.apk
           ls -la build/android
 
       - name: Export Windows

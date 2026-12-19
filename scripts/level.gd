@@ -64,10 +64,12 @@ func box(pos: Vector3, size: Vector3, mat: Material, rot_y := 0.0, collide := tr
 
 ## A real model at its natural size (times `scale`) standing on `pos`, with a
 ## box collider around it. Falls back to a textured box when the model is missing.
-func prop(model_name: String, pos: Vector3, fallback_size: Vector3, fallback: Material, rot_y := 0.0, collide := true, scale := 1.0) -> Node3D:
+func prop(model_name: String, pos: Vector3, fallback_size: Vector3, fallback: Material, rot_y := 0.0, collide := true, scale := 1.0, tint := Color.WHITE) -> Node3D:
 	var inst := Assets.model(model_name)
 	if inst == null:
 		return box(pos + Vector3(0, fallback_size.y * 0.5, 0), fallback_size, fallback, rot_y, collide)
+	if tint != Color.WHITE:
+		Assets.tint_model(inst, tint)
 	var root: Node3D = StaticBody3D.new() if collide else Node3D.new()
 	root.position = pos
 	root.rotation.y = rot_y
@@ -148,6 +150,7 @@ func _lighting() -> void:
 	if sky_tex:
 		var pm := PanoramaSkyMaterial.new()
 		pm.panorama = sky_tex
+		pm.energy_multiplier = 1.15
 		sky.sky_material = pm
 	else:
 		var ps := ProceduralSkyMaterial.new()
@@ -160,17 +163,16 @@ func _lighting() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.0
-	env.sky_rotation = Vector3(0, deg_to_rad(sky_yaw), 0)
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.7, 0.66)
-	env.fog_density = 0.004
+	env.fog_density = 0.0022
 	env.fog_sky_affect = 0.3
 	env.fog_aerial_perspective = 0.4
 	env.adjustment_enabled = true
@@ -179,9 +181,9 @@ func _lighting() -> void:
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, 35, 0)
+	sun.rotation_degrees = Vector3(-40, 120, 0)  # lines up with the sun in sky.jpg
 	sun.light_color = Color(1.0, 0.94, 0.84)
-	sun.light_energy = 1.4
+	sun.light_energy = 2.0
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -268,7 +270,17 @@ func _warehouse() -> void:
 		prop("tote", p, Vector3(1.2, 1.2, 1.2), Assets.material("wood"), randf() * 0.3)
 	for p in [Vector3(-45, 0, -2), Vector3(-45, 0, 3), Vector3(-19, 0, 3)]:
 		prop("propane", p, Vector3(0.4, 1.2, 0.4), Assets.material("metal"))
-	prop("pipes", Vector3(-32, 0, 10.7), Vector3(6, 2, 0.6), Assets.material("metal"), 0.0, false)
+	prop("generator", Vector3(-44.5, 0, -7.5), Vector3(1, 0.8, 0.6), metal, PI * 0.5)
+	prop("power_box", Vector3(-45.6, 0, 1.0), Vector3(0.8, 1.6, 0.4), metal, PI * 0.5, false)
+	for x in [-43.0, -40.6]:
+		prop("shelf", Vector3(x, 0, 9.1), Vector3(2, 2, 0.6), metal)
+	prop("extinguisher", Vector3(-18.6, 0, -9.4), Vector3(0.3, 0.6, 0.3), metal, -PI * 0.5, false)
+	prop("hand_truck", Vector3(-22, 0, -4), Vector3(0.6, 1.2, 0.6), metal, 0.6)
+	for x in [-40.0, -32.0, -24.0]:
+		var lamp := Assets.model("hang_lamp")
+		if lamp:
+			lamp.position = Vector3(x, h - Assets.aabb_of(lamp).end.y, 0)
+			geo.add_child(lamp)
 	_lamp(Vector3(-38, 7.5, 0))
 	_lamp(Vector3(-26, 7.5, 0))
 
@@ -299,15 +311,20 @@ func _office() -> void:
 	box(Vector3(37.6, fh, -3.6), Vector3(3.2, 0.3, 2.6), c)
 	for p in [Vector3(27, 0, 2), Vector3(35, 0, 8), Vector3(28, fh + 0.15, 8)]:
 		crate_stack(p, 1)
-	prop("hand_truck", Vector3(30, 0, 8.5), Vector3(0.6, 1.2, 0.6), Assets.material("metal"))
+	prop("file_cabinet", Vector3(30, 0, 9.4), Vector3(0.6, 1.3, 0.6), Assets.material("metal"))
 	prop("utility_box", Vector3(40.4, 0, 2), Vector3(0.8, 1.6, 0.4), Assets.material("metal"), -PI * 0.5)
 	prop("utility_box_2", Vector3(23.6, 0, 1), Vector3(0.8, 1.6, 0.4), Assets.material("metal"), PI * 0.5)
+	for p in [Vector3(40.5, 1.0, 6.5), Vector3(40.5, 4.5, 1.0)]:
+		var ac := prop("aircon", p, Vector3(0.9, 0.7, 0.4), Assets.material("metal"), -PI * 0.5, false)
+		ac.position.y = p.y
+	for p in [Vector3(25, 0, 11), Vector3(38, 0, 11)]:
+		prop("trash", p, Vector3(0.7, 1.0, 0.7), Assets.material("metal"))
 	_lamp(Vector3(28, 3.1, 4))
 	_lamp(Vector3(36, 6.6, 4))
 
 
 func _container_yard() -> void:
-	var colors := [Color(1.0, 0.45, 0.38), Color(0.5, 0.7, 1.0), Color(0.55, 0.85, 0.6), Color(1.0, 0.85, 0.45), Color(0.9, 0.9, 0.9)]
+	var colors := [Color(1.0, 0.62, 0.55), Color(0.62, 0.78, 1.0), Color(0.7, 0.95, 0.72), Color(1.0, 0.92, 0.6), Color(1, 1, 1)]
 	var size := Vector3(6.1, 2.6, 2.44)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -320,13 +337,13 @@ func _container_yard() -> void:
 				continue
 			var stack := 1 + int(rng.randf() < 0.45)
 			for s in stack:
-				var m := Assets.tinted("container", colors[rng.randi() % colors.size()])
-				prop("container", Vector3(x, s * size.y, z), size, m, (rng.randf() - 0.5) * 0.04)
+				var col: Color = colors[rng.randi() % colors.size()]
+				prop("container", Vector3(x, s * size.y, z), size, Assets.tinted("container", col), PI * 0.5 + (rng.randf() - 0.5) * 0.04, true, 1.0, col)
 			x += 7.0
 	# a column of containers turned 90 degrees to break up the lanes
 	for z in [-36.0, -36.0 + 7.0]:
 		for x in [-14.0, 16.0]:
-			prop("container", Vector3(x, 0, z - 3.5), size, Assets.tinted("container", colors[1]), PI * 0.5)
+			prop("container", Vector3(x, 0, z - 3.5), size, Assets.tinted("container", colors[1]), 0.0, true, 1.0, colors[1])
 	# open container holding intel C
 	var m2 := Assets.tinted("container", colors[3])
 	box(Vector3(2.0, 1.3, -37.0), Vector3(6.1, 2.6, 0.1), m2)
@@ -341,19 +358,24 @@ func _plaza_and_parking() -> void:
 	var barriers := [Vector3(-8, 0, 20), Vector3(-3, 0, 22), Vector3(6, 0, 18), Vector3(12, 0, 24), Vector3(0, 0, 8), Vector3(-10, 0, 2), Vector3(9, 0, 0), Vector3(-2, 0, -10), Vector3(14, 0, -12)]
 	var wallm := Assets.material("wall")
 	for i in barriers.size():
-		box(barriers[i] + Vector3(0, 0.5, 0), Vector3(3.0, 1.0, 0.6), wallm, (i % 3 - 1) * 0.5)
+		var rot := (i % 3 - 1) * 0.5
+		var a := Basis(Vector3.UP, rot) * Vector3(1.05, 0, 0)
+		for k in [-1, 1]:
+			prop("barrier" if (i + k) % 3 != 0 else "barrier_2", barriers[i] + a * k, Vector3(2.0, 1.0, 0.6), wallm, rot + PI * 0.5)
 	for p in [Vector3(-14, 0, 32), Vector3(14, 0, 34), Vector3(-6, 0, -16), Vector3(20, 0, -16)]:
 		crate_stack(p, 3)
 		crate_stack(p + Vector3(1.8, 0, 0.3), 2)
 		prop("tote", p + Vector3(-1.8, 0, 0.2), Vector3(1.2, 1.2, 1.2), c)
 	# parking with trucks near spawn
-	var trucks := [Vector3(-22, 0, 44), Vector3(-16, 0, 44), Vector3(20, 0, 42), Vector3(30, 0, 30)]
+	var trucks := [Vector3(-22, 0, 44), Vector3(-16, 0, 44), Vector3(20, 0, 42), Vector3(30, 0, 30), Vector3(4, 0, 30), Vector3(-30, 0, 12), Vector3(46, 0, -20)]
+	var kinds := ["truck", "van", "car", "wreck_1", "burnt_1", "wreck_2", "burnt_2"]
 	for i in trucks.size():
-		prop("car", trucks[i], Vector3(1.9, 1.5, 4.4), Assets.material("metal"), 0.0 if i < 3 else PI * 0.5)
+		prop(kinds[i], trucks[i], Vector3(1.9, 1.5, 4.4), Assets.material("metal"), [0.0, 0.1, 0.0, PI * 0.5, 0.7, -0.3, 1.2][i])
 		prop("jerrycan" if i % 2 == 0 else "jerrycan_green", trucks[i] + Vector3(1.4, 0, 1.5), Vector3(0.2, 0.45, 0.35), Assets.material("metal"), 0.4, false)
 	for p in [Vector3(-40, 0, 30), Vector3(-37, 0, 31), Vector3(40, 0, 24), Vector3(42, 0, 26), Vector3(-6, 0, -20), Vector3(26, 0, -18)]:
 		prop("barrel", p, Vector3(0.6, 0.9, 0.6), Assets.material("rust"))
 		prop("lpg", p + Vector3(0.9, 0, 0.3), Vector3(0.4, 0.7, 0.4), Assets.material("metal"), 0.0, false)
+		prop("tyre", p + Vector3(-0.8, 0, 0.6), Vector3(0.7, 0.3, 0.7), Assets.material("metal"), randf() * TAU, false)
 	for p in [Vector3(-12, 0, 12), Vector3(12, 0, 10), Vector3(-25, 0, 22), Vector3(22, 0, 16), Vector3(-30, 0, -18), Vector3(30, 0, -14)]:
 		crate_stack(p, 2)
 		crate_stack(p + Vector3(1.6, 0, 0.2), 1)
@@ -385,11 +407,19 @@ func _extraction_pads() -> void:
 
 ## A searchable container: real model plus a loot spot for the match.
 func loot_crate(pos: Vector3, kind: String) -> void:
-	var model := {"crate": "crate", "toolbox": "toolbox", "safe": "utility_box_2"}[kind] as String
+	var options := {"crate": ["weapon_crate", "ammo_crate", "weapon_case"], "toolbox": ["loot_toolbox", "loot_toolbox_2"], "safe": ["safe", "safe_heavy"]}
+	var list: Array = options[kind]
+	var model: String = list[int(absf(pos.x * 7.0 + pos.z * 3.0)) % list.size()]
 	var size := {"crate": Vector3(1.0, 0.7, 0.6), "toolbox": Vector3(0.5, 0.3, 0.25), "safe": Vector3(0.8, 1.4, 0.5)}[kind] as Vector3
 	if kind == "toolbox":
 		crate_stack(pos, 1)
-		prop("toolbox", pos + Vector3(0, 0.75, 0), size, Assets.material("metal"), randf() * TAU, false)
+		var top := 0.0
+		for c in geo.get_children():
+			if c is StaticBody3D and (c as Node3D).position.distance_to(pos) < 0.3:
+				for cc in c.get_children():
+					if cc is CollisionShape3D:
+						top = maxf(top, (cc.shape as BoxShape3D).size.y)
+		prop(model, pos + Vector3(0, top if top > 0.0 else 0.75, 0), size, Assets.material("metal"), randf() * TAU, false)
 	else:
 		prop(model, pos, size, Assets.material("metal" if kind == "safe" else "wood"), randf_range(-0.3, 0.3))
 	loot_spots.append([pos, kind])
@@ -429,7 +459,12 @@ func _decor() -> void:
 			geo.add_child(body)
 	# light poles
 	for p in [Vector3(-10, 0, 40), Vector3(10, 0, 40), Vector3(-10, 0, -4), Vector3(18, 0, -4), Vector3(36, 0, -30)]:
-		prop("street_lamp", p, Vector3(0.3, 7.0, 0.3), Assets.material("metal"), 0.0, true, 1.7)
+		prop("street_lamp", p, Vector3(0.3, 7.0, 0.3), Assets.material("metal"), 0.0, true)
+	for p in [Vector3(-14, 0, 36), Vector3(22, 0, 12), Vector3(-16, 0, -14)]:
+		prop("hydrant", p, Vector3(0.4, 0.8, 0.4), Assets.material("metal"))
+	for p in [Vector3(-48, 0, 26), Vector3(48, 0, 30), Vector3(8, 0, -16)]:
+		prop("cement", p, Vector3(0.8, 0.3, 0.5), Assets.material("wood"), randf() * TAU)
+		prop("trashbag", p + Vector3(1.0, 0, 0.4), Vector3(0.6, 0.5, 0.6), Assets.material("wood"), randf() * TAU, false)
 
 
 ## Stack of real crate models, `levels` high.

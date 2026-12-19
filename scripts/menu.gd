@@ -60,6 +60,9 @@ func _ready() -> void:
 	var set_btn := UiKit.button("設定")
 	set_btn.pressed.connect(func(): _show_settings(true))
 	_main.add_child(set_btn)
+	var cred_btn := UiKit.button("素材來源")
+	cred_btn.pressed.connect(func(): _credits.visible = true)
+	_main.add_child(cred_btn)
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		var quit := UiKit.button("離開")
 		quit.pressed.connect(func(): get_tree().quit())
@@ -71,6 +74,7 @@ func _ready() -> void:
 	_result_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(_result_box)
 	_build_settings()
+	_build_credits()
 	_refresh()
 	_show_result()
 	start.grab_focus()
@@ -134,6 +138,37 @@ func _build_settings() -> void:
 	_toggle(v, "反轉上下視角", "invert_y")
 	var back := UiKit.button("返回")
 	back.pressed.connect(func(): _show_settings(false))
+	v.add_child(back)
+
+
+var _credits: Control
+
+
+## Attribution for the CC BY models (full list in assets/CREDITS.md).
+func _build_credits() -> void:
+	_credits = ColorRect.new()
+	(_credits as ColorRect).color = Color(0, 0, 0, 0.85)
+	_credits.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_credits.visible = false
+	add_child(_credits)
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 60)
+	_credits.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	m.add_child(v)
+	v.add_child(UiKit.label("素材來源", 44, UiKit.ACCENT))
+	var t := RichTextLabel.new()
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	t.scroll_active = true
+	t.add_theme_font_size_override("normal_font_size", 20)
+	var f := FileAccess.open("res://assets/CREDITS.md", FileAccess.READ)
+	t.text = f.get_as_text() if f else "Poly Haven, Quaternius, Sketchfab (CC BY 4.0), OpenGameArt, Freesound"
+	v.add_child(t)
+	var back := UiKit.button("返回")
+	back.pressed.connect(func(): _credits.visible = false)
 	v.add_child(back)
 
 
