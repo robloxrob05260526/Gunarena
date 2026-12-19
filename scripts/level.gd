@@ -35,6 +35,9 @@ func build() -> void:
 	_office()
 	_container_yard()
 	_guard_house()
+	_maintenance_shed()
+	_workshop()
+	_cover_clusters()
 	_plaza_and_parking()
 	_extraction_pads()
 	_decor()
@@ -408,6 +411,113 @@ func _facade(x0: float, x1: float, z0: float, z1: float, fh: float) -> void:
 	box(Vector3(x0 + 8.0, 2.95, z1 + 0.9), Vector3(3.4, 0.14, 1.8), Assets.tinted("metal", Color(0.45, 0.47, 0.5)), 0, false)
 
 
+## Open-fronted maintenance shed in the south-west, rusty corrugated iron.
+func _maintenance_shed() -> void:
+	var w := Assets.material("rusty_roof")
+	var x0 := -52.0
+	var x1 := -36.0
+	var z0 := 34.0
+	var z1 := 46.0
+	var h := 6.0
+	wall(Vector3(x0, 0, z0), Vector3(x1, 0, z0), h, 0.3, w, [[5.0, 5.0, 0.0, 4.5], [12.5, 1.6, 1.4, 2.6]])
+	wall(Vector3(x0, 0, z1), Vector3(x1, 0, z1), h, 0.3, w, [[8.0, 1.6, 1.4, 2.6]])
+	wall(Vector3(x0, 0, z0), Vector3(x0, 0, z1), h, 0.3, w, [[6.0, 1.2, 0.0, 2.3]])
+	wall(Vector3(x1, 0, z0), Vector3(x1, 0, z1), h, 0.3, w, [[4.0, 4.0, 0.0, 4.0]])
+	box(Vector3((x0 + x1) * 0.5, h + 0.12, (z0 + z1) * 0.5), Vector3(x1 - x0 + 1.0, 0.25, z1 - z0 + 1.0), Assets.material("roof"))
+	box(Vector3((x0 + x1) * 0.5, 0.01, (z0 + z1) * 0.5), Vector3(x1 - x0, 0.02, z1 - z0), Assets.material("concrete"), 0, false)
+	var col := Assets.tinted("shutter", Color(0.5, 0.52, 0.55))
+	for cx in [x0, -44.0, x1]:
+		for cz in [z0, z1]:
+			box(Vector3(cx, h * 0.5, cz), Vector3(0.4, h, 0.4), col, 0, false)
+	# a truck in for repair, workbench shelves, drums
+	prop("truck", Vector3(-44.5, 0, 40.5), Vector3(2.4, 2.8, 7), Assets.material("metal"), PI * 0.5 + 0.08)
+	for x in [-50.5, -48.3]:
+		prop("shelf", Vector3(x, 0, 45.3), Vector3(2, 2, 0.6), Assets.material("metal"))
+	prop("generator", Vector3(-38.0, 0, 44.5), Vector3(1, 0.8, 0.6), Assets.material("metal"), 0.3)
+	prop("barrel", Vector3(-51, 0, 35.5), Vector3(0.6, 0.9, 0.6), Assets.material("rust"))
+	prop("barrel", Vector3(-50.2, 0, 35.8), Vector3(0.6, 0.9, 0.6), Assets.material("rust"))
+	prop("tyre", Vector3(-37.5, 0, 36.5), Vector3(0.7, 0.3, 0.7), Assets.material("metal"), 0.4, false)
+	_lamp(Vector3(-44, h - 0.6, 40))
+	_probe(Vector3((x0 + x1) * 0.5, h * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, h, z1 - z0))
+
+
+## Two-storey brick workshop east of the office, with an outside stair ramp.
+func _workshop() -> void:
+	var w := Assets.material("brick")
+	var c := Assets.material("concrete")
+	var x0 := 44.0
+	var x1 := 56.0
+	var z0 := 8.0
+	var z1 := 22.0
+	var fh := 3.6
+	wall(Vector3(x0, 0, z0), Vector3(x1, 0, z0), fh, 0.3, w, [[3.0, 1.4, 1.0, 2.3], [8.5, 1.4, 1.0, 2.3]])
+	wall(Vector3(x0, 0, z1), Vector3(x1, 0, z1), fh, 0.3, w, [[4.0, 2.4, 0.0, 2.6], [9.5, 1.4, 1.0, 2.3]])
+	wall(Vector3(x0, 0, z0), Vector3(x0, 0, z1), fh, 0.3, w, [[4.0, 1.4, 0.0, 2.3], [10.0, 1.4, 1.0, 2.3]])
+	wall(Vector3(x1, 0, z0), Vector3(x1, 0, z1), fh, 0.3, w, [[7.0, 1.4, 1.0, 2.3]])
+	wall(Vector3(x0, 0, 15.0), Vector3(x1, 0, 15.0), fh, 0.2, Assets.material("plaster"), [[3.0, 1.2, 0.0, 2.3], [9.0, 1.2, 0.0, 2.3]])
+	box(Vector3(50, fh, 15), Vector3(x1 - x0 + 0.3, 0.3, z1 - z0 + 0.3), c)
+	wall(Vector3(x0, fh, z0), Vector3(x1, fh, z0), fh, 0.3, w, [[3.0, 1.4, 1.0, 2.3], [8.5, 1.4, 1.0, 2.3]])
+	wall(Vector3(x0, fh, z1), Vector3(x1, fh, z1), fh, 0.3, w, [[4.0, 1.4, 1.0, 2.3], [9.5, 1.4, 1.0, 2.3]])
+	wall(Vector3(x0, fh, z0), Vector3(x0, fh, z1), fh, 0.3, w, [[3.0, 1.2, 0.0, 2.3], [10.0, 1.4, 1.0, 2.3]])
+	wall(Vector3(x1, fh, z0), Vector3(x1, fh, z1), fh, 0.3, w, [[7.0, 1.4, 1.0, 2.3]])
+	box(Vector3(50, fh * 2, 15), Vector3(x1 - x0 + 0.3, 0.3, z1 - z0 + 0.3), c)
+	for side in [[Vector3(50, 0, z0 - 0.2), Vector3(x1 - x0 + 0.5, 0, 0.12)], [Vector3(50, 0, z1 + 0.2), Vector3(x1 - x0 + 0.5, 0, 0.12)],
+			[Vector3(x0 - 0.2, 0, 15), Vector3(0.12, 0, z1 - z0 + 0.5)], [Vector3(x1 + 0.2, 0, 15), Vector3(0.12, 0, z1 - z0 + 0.5)]]:
+		var p: Vector3 = side[0]
+		var sz: Vector3 = side[1]
+		box(p + Vector3(0, fh + 0.15, 0), Vector3(sz.x, 0.3, sz.z + 0.06), c, 0, false)
+		box(p + Vector3(0, fh * 2 + 0.4, 0), Vector3(sz.x, 0.8, sz.z + 0.1), c, 0, false)
+	# exterior ramp up the west side to the upper door
+	ramp(Vector3(42.6, 0.0, 20.5), Vector3(42.6, fh + 0.15, 12.0), 2.2, c)
+	box(Vector3(42.6, fh, 10.9), Vector3(2.2, 0.3, 2.2), c)
+	prop("aircon", Vector3(50, fh * 2 + 0.15, 11), Vector3(0.9, 0.7, 0.4), Assets.material("metal"), 0.0, false).position.y = fh * 2 + 0.15
+	prop("hand_truck", Vector3(46, 0, 20), Vector3(0.6, 1.2, 0.6), Assets.material("metal"), 0.4)
+	crate_stack(Vector3(54.5, 0, 9.5), 2)
+	prop("shelf", Vector3(55.2, fh + 0.15, 18), Vector3(2, 2, 0.6), Assets.material("metal"), PI * 0.5)
+	_lamp(Vector3(50, 3.0, 11.5))
+	_lamp(Vector3(50, fh + 3.0, 15))
+	_probe(Vector3(50, fh * 0.5, 15), Vector3(x1 - x0, fh, z1 - z0))
+	_probe(Vector3(50, fh * 1.5, 15), Vector3(x1 - x0, fh, z1 - z0))
+
+
+## Containers, low walls and wrecks spread over the open ground so every
+## crossing has cover within a few metres.
+func _cover_clusters() -> void:
+	var colors := [Color(1.0, 0.62, 0.55), Color(0.62, 0.78, 1.0), Color(0.7, 0.95, 0.72), Color(1.0, 0.92, 0.6), Color(1, 1, 1)]
+	var size := Vector3(6.1, 2.6, 2.44)
+	# [position, rotation, stacked]
+	var cont := [
+		[Vector3(-22, 0, 31), PI * 0.5, true], [Vector3(-22, 0, 34), PI * 0.5, false],
+		[Vector3(27, 0, 22), 0.0, true], [Vector3(-2, 0, 38), 0.3, false],
+		[Vector3(48, 0, 40), PI * 0.5, true], [Vector3(48, 0, 43), PI * 0.5, false],
+		[Vector3(-53, 0, -6), 0.0, false], [Vector3(36, 0, -28), 0.15, true],
+		[Vector3(-34, 0, -26), PI * 0.5, false], [Vector3(10, 0, -4), PI * 0.5, false],
+	]
+	for i in cont.size():
+		var c: Array = cont[i]
+		var col: Color = colors[i % colors.size()]
+		var rot: float = c[1]
+		prop("container", c[0], size, Assets.tinted("container", col), rot + PI * 0.5, true, 1.0, col)
+		if c[2]:
+			var col2: Color = colors[(i + 2) % colors.size()]
+			prop("container", c[0] + Vector3(0, size.y, 0), size, Assets.tinted("container", col2), rot + PI * 0.5 + 0.03, true, 1.0, col2)
+	# low concrete walls (waist high) with gaps
+	var low := Assets.material("wall")
+	for seg in [[Vector3(-8, 0, 42), 6.0, 0.0], [Vector3(18, 0, 30), 5.0, PI * 0.5], [Vector3(-36, 0, 16), 5.0, 0.0],
+			[Vector3(36, 0, 16), 4.0, 0.0], [Vector3(-14, 0, -2), 4.0, 0.0], [Vector3(21, 0, -8), 5.0, PI * 0.5]]:
+		var p: Vector3 = seg[0]
+		box(p + Vector3(0, 0.6, 0), Vector3(seg[1], 1.2, 0.4), low, seg[2])
+	# more wrecks and parked vehicles
+	prop("van", Vector3(-22, 0, -16), Vector3(1.9, 2.0, 4.4), Assets.material("metal"), 1.4)
+	prop("wreck_2", Vector3(16, 0, 4), Vector3(1.9, 1.5, 4.4), Assets.material("metal"), 0.6)
+	prop("car", Vector3(-4, 0, 26), Vector3(1.9, 1.5, 4.4), Assets.material("metal"), -0.4)
+	prop("burnt_1", Vector3(40, 0, 36), Vector3(1.9, 1.5, 4.4), Assets.material("metal"), 2.2)
+	prop("truck", Vector3(-44, 0, -16), Vector3(2.4, 2.8, 7), Assets.material("metal"), 0.1)
+	# extra street lights along the main road
+	for p in [Vector3(-10, 0, 22), Vector3(10, 0, 22), Vector3(-26, 0, 14), Vector3(42, 0, -4), Vector3(-30, 0, 48)]:
+		prop("street_lamp", p, Vector3(0.3, 7.0, 0.3), Assets.material("metal"), 0.0, true)
+
+
 ## Small brick guard house by the spawn road.
 func _guard_house() -> void:
 	var brick := Assets.material("red_brick")
@@ -644,6 +754,8 @@ func _gameplay_points() -> void:
 		[Vector3(3.0, 0.0, -35.8), "safe"], [Vector3(-20, 0, -36), "crate"], [Vector3(24, 0, -36), "crate"], [Vector3(8, 0, -27.5), "toolbox"],
 		[Vector3(-18, 0, 40), "toolbox"], [Vector3(25, 0, 36), "crate"], [Vector3(2, 0, 14), "crate"],
 		[Vector3(39, 0, -40), "crate"], [Vector3(-54, 0, 10), "crate"], [Vector3(-54, 0, -40), "toolbox"],
+		[Vector3(-48, 0, 44.5), "toolbox"], [Vector3(-38.5, 0, 38), "crate"],
+		[Vector3(53, 3.75, 20.5), "safe"], [Vector3(46, 0, 10), "crate"], [Vector3(54, 0, 17), "toolbox"],
 	]
 	for sp in spots:
 		loot_crate(sp[0], sp[1])
@@ -656,6 +768,9 @@ func _gameplay_points() -> void:
 		{"pos": Vector3(0, 0, 10), "count": 3, "radius": 12.0},
 		{"pos": Vector3(44, 0, -40), "count": 3, "radius": 8.0},
 		{"pos": Vector3(-42, 0, 22), "count": 2, "radius": 6.0},
+		{"pos": Vector3(-44, 0, 40), "count": 2, "radius": 5.0},
+		{"pos": Vector3(50, 0, 15), "count": 2, "radius": 4.0},
+		{"pos": Vector3(50, 3.75, 15), "count": 1, "radius": 3.0},
 	]
 	reinforcement_points = [Vector3(55, 0, -10), Vector3(20, 0, -56), Vector3(-20, 0, -56), Vector3(55, 0, 20), Vector3(-50, 0, -20)]
 

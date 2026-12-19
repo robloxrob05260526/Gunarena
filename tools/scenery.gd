@@ -23,6 +23,10 @@ func _ready() -> void:
 		["warehouse", Vector3(-20, 1.6, 0), Vector3(-40, 2.0, -4)],
 		["office", Vector3(14, 1.6, 14), Vector3(32, 2.5, 4)],
 		["guard", Vector3(2, 1.7, 56), Vector3(12, 1.8, 48)],
+		["overview", Vector3(0, 95, 45), Vector3(0, 0, 0)],
+		["shed", Vector3(-30, 1.7, 30), Vector3(-44, 2.0, 40)],
+		["workshop", Vector3(34, 1.7, 28), Vector3(50, 3.0, 14)],
+		["south", Vector3(0, 1.7, 50), Vector3(-6, 1.5, 30)],
 		["inside", Vector3(-24, 1.6, 6), Vector3(-40, 1.5, -6)],
 	]
 	var to_sun := lvl.sun.global_basis.z.normalized()
