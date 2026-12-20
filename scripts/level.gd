@@ -12,6 +12,7 @@ var nav_region: NavigationRegion3D
 var geo: Node3D
 var env: Environment
 var sun: DirectionalLight3D
+var detail: LevelDetail
 
 var player_spawn := Transform3D(Basis(), Vector3(0, 0.1, 52))
 var loot_spots: Array = []         # [position, kind]
@@ -25,6 +26,7 @@ var reinforcement_points: Array[Vector3] = []
 
 
 func build() -> void:
+	detail = LevelDetail.new(self)
 	nav_region = NavigationRegion3D.new()
 	add_child(nav_region)
 	geo = Node3D.new()
@@ -42,7 +44,9 @@ func build() -> void:
 	_plaza_and_parking()
 	_extraction_pads()
 	_decor()
+	detail.build()
 	_gameplay_points()
+	detail.merge_geometry()
 	_bake_navigation()
 
 
@@ -64,6 +68,8 @@ func box(pos: Vector3, size: Vector3, mat: Material, rot_y := 0.0, collide := tr
 		cs.shape = sh
 		root.add_child(cs)
 	(parent if parent else geo).add_child(root)
+	if collide and parent == null and pos.y - size.y * 0.5 < 0.1 and size.y > 0.4:
+		detail.footprints.append([Vector3(pos.x, 0, pos.z), Vector2(size.x, size.z), rot_y])
 	return root
 
 
@@ -91,6 +97,8 @@ func prop(model_name: String, pos: Vector3, fallback_size: Vector3, fallback: Ma
 		cs.shape = sh
 		cs.position.y = sh.size.y * 0.5
 		root.add_child(cs)
+		if pos.y < 0.1:
+			detail.footprints.append([Vector3(pos.x, 0, pos.z), Vector2(sh.size.x, sh.size.z), rot_y])
 	return root
 
 
@@ -100,6 +108,8 @@ func wall(a: Vector3, b: Vector3, h: float, t: float, mat: Material, openings: A
 	var length := a.distance_to(b)
 	var dir := (b - a).normalized()
 	var rot := 0.0 if absf(dir.x) > 0.5 else PI * 0.5
+	if a.y < 0.1:
+		detail.walls.append([a, b, h, t])
 	if frames:
 		for o in openings:
 			_opening_trim(a, dir, rot, t, o)
@@ -213,10 +223,11 @@ func _lighting() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.38
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.05
@@ -227,14 +238,14 @@ func _lighting() -> void:
 	env.fog_aerial_perspective = 0.4
 	env.fog_sun_scatter = 0.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.1
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-40, 120, 0)  # lines up with the sun in sky.jpg
 	sun.light_color = Color(1.0, 0.94, 0.84)
-	sun.light_energy = 2.0
+	sun.light_energy = 2.9
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -663,13 +674,7 @@ func loot_crate(pos: Vector3, kind: String) -> void:
 
 func _decor() -> void:
 	var metal := Assets.tinted("shutter", Color(1.1, 0.82, 0.32))
-	# gantry crane over the container yard (legs collide, beam is decor)
-	for x in [-24.0, 24.0]:
-		for z in [-52.0, -20.0]:
-			box(Vector3(x, 9, z), Vector3(1.2, 18, 1.2), metal)
-	box(Vector3(0, 18.5, -52), Vector3(50, 1.5, 1.5), metal, 0, false)
-	box(Vector3(0, 18.5, -20), Vector3(50, 1.5, 1.5), metal, 0, false)
-	box(Vector3(4, 19.5, -36), Vector3(4, 2, 34), metal, PI * 0.5, false)
+	_gantry_crane(metal)
 	# fuel tanks in the north-west corner
 	for p in [Vector3(-48, 0, -46), Vector3(-40, 0, -50)]:
 		var inst := Assets.model("fuel_tank")
@@ -725,6 +730,116 @@ func _decor() -> void:
 
 
 ## Stack of real crate models, `levels` high.
+## Straight beam from a to b (any direction), square section t x t. Decor only.
+func beam(a: Vector3, b: Vector3, t: float, mat: Material, t2 := -1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(t, a.distance_to(b), t if t2 < 0.0 else t2)
+	mi.mesh = bm
+	mi.material_override = mat
+	geo.add_child(mi)
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	mi.global_transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+	return mi
+
+
+## Rubber-tyred gantry crane straddling the container yard: braced legs on
+## wheel bogies, box girders with walkways and rails, a trolley with its
+## machinery house, hoist ropes and a container spreader, and the driver's cab.
+func _gantry_crane(paint: Material) -> void:
+	var dark := Assets.tinted("metal", Color(0.55, 0.55, 0.55))
+	var tyre := StandardMaterial3D.new()
+	tyre.albedo_color = Color(0.06, 0.06, 0.06)
+	tyre.roughness = 0.95
+	var xs := [-24.0, 24.0]
+	var z0 := -52.0
+	var z1 := -20.0
+	var top := 18.0
+	for x: float in xs:
+		# wheel bogie beam along the rail, with two tyre pairs at each end
+		box(Vector3(x, 1.25, (z0 + z1) * 0.5), Vector3(1.3, 0.9, z1 - z0 + 3.0), paint, 0, false)
+		for z: float in [z0 - 1.0, z0 + 1.0, z1 - 1.0, z1 + 1.0]:
+			for side: float in [-0.75, 0.75]:
+				var w := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.75
+				cm.bottom_radius = 0.75
+				cm.height = 0.55
+				w.mesh = cm
+				w.material_override = tyre
+				w.position = Vector3(x + side, 0.75, z)
+				w.rotation.z = PI * 0.5
+				geo.add_child(w)
+		for z: float in [z0, z1]:
+			# tapered leg: wide box at the foot, slimmer above (collides)
+			box(Vector3(x, 1.7 + 4.0, z), Vector3(1.5, 8.0, 1.5), paint)
+			box(Vector3(x, 9.7 + (top - 9.7) * 0.5, z), Vector3(1.1, top - 9.7, 1.1), paint)
+		# portal frame between the legs: tie beams and X bracing
+		box(Vector3(x, 10.0, (z0 + z1) * 0.5), Vector3(0.8, 0.9, z1 - z0), paint, 0, false)
+		box(Vector3(x, top - 1.6, (z0 + z1) * 0.5), Vector3(0.8, 0.8, z1 - z0), paint, 0, false)
+		var zm := (z0 + z1) * 0.5
+		for seg: Array in [[z0, zm], [zm, z1]]:
+			beam(Vector3(x, 2.2, seg[0]), Vector3(x, 10.0, seg[1]), 0.35, paint)
+			beam(Vector3(x, 2.2, seg[1]), Vector3(x, 10.0, seg[0]), 0.35, paint)
+	for z: float in [z0, z1]:
+		# box girder with a walkway, handrail posts and the trolley rail
+		box(Vector3(0, top + 0.9, z), Vector3(52, 1.8, 1.3), paint, 0, false)
+		box(Vector3(0, top + 1.86, z), Vector3(52, 0.12, 2.4), dark, 0, false)
+		box(Vector3(0, top + 2.0, z + (0.2 if z == z0 else -0.2)), Vector3(52, 0.18, 0.12), dark, 0, false)
+		var outer := -1.15 if z == z0 else 1.15
+		box(Vector3(0, top + 2.95, z + outer), Vector3(52, 0.06, 0.06), paint, 0, false)
+		box(Vector3(0, top + 2.45, z + outer), Vector3(52, 0.05, 0.05), paint, 0, false)
+		var px := -25.5
+		while px <= 25.6:
+			box(Vector3(px, top + 2.45, z + outer), Vector3(0.06, 1.0, 0.06), paint, 0, false)
+			px += 2.5
+		# knee braces from leg to girder
+		for x: float in xs:
+			var inward := -signf(x)
+			beam(Vector3(x, top - 4.0, z), Vector3(x + inward * 4.5, top, z), 0.45, paint)
+		# red obstruction lights on the girder ends
+		for x: float in [-25.8, 25.8]:
+			var l := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.18
+			sm.height = 0.36
+			l.mesh = sm
+			var lm := StandardMaterial3D.new()
+			lm.albedo_color = Color(1, 0.1, 0.05)
+			lm.emission_enabled = true
+			lm.emission = Color(1, 0.08, 0.04)
+			lm.emission_energy_multiplier = 3.0
+			l.material_override = lm
+			l.position = Vector3(x, top + 2.1, z)
+			geo.add_child(l)
+	# end ties across the yard at girder height
+	for x: float in xs:
+		box(Vector3(x, top + 0.9, (z0 + z1) * 0.5), Vector3(1.3, 1.6, z1 - z0), paint, 0, false)
+	# trolley: frame across both girders, machinery house, ropes and spreader
+	var tx := 4.0
+	for dz: float in [-1.6, 1.6]:
+		box(Vector3(tx + dz, top + 2.6, (z0 + z1) * 0.5), Vector3(0.6, 0.9, z1 - z0 + 1.0), paint, 0, false)
+	box(Vector3(tx, top + 4.0, -36.0), Vector3(4.6, 2.6, 7.0), Assets.tinted("shutter", Color(0.95, 0.95, 0.92)), 0, false)
+	box(Vector3(tx, top + 5.4, -36.0), Vector3(4.8, 0.2, 7.2), dark, 0, false)
+	var hook_y := 8.4
+	for c: Vector3 in [Vector3(-1.2, 0, -1.4), Vector3(1.2, 0, -1.4), Vector3(-1.2, 0, 1.4), Vector3(1.2, 0, 1.4)]:
+		beam(Vector3(tx + c.x, top + 2.4, -36.0 + c.z), Vector3(tx + c.x * 0.8, hook_y + 0.6, -36.0 + c.z * 0.8), 0.05, dark)
+	box(Vector3(tx, hook_y + 0.4, -36.0), Vector3(2.6, 0.5, 6.2), paint, PI * 0.5, false)
+	box(Vector3(tx, hook_y, -36.0), Vector3(2.44, 0.25, 6.06), dark, PI * 0.5, false)
+	# a container hanging from the spreader
+	var cmat := Assets.tinted("container", Color(0.62, 0.78, 1.0))
+	box(Vector3(tx, hook_y - 1.4, -36.0), Vector3(2.44, 2.6, 6.06), cmat, 0, false)
+	# driver's cab under the girder, next to the trolley path
+	box(Vector3(tx + 3.6, top - 1.4, z1 - 0.2), Vector3(2.2, 2.2, 2.2), Assets.tinted("shutter", Color(0.95, 0.95, 0.92)), 0, false)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.1, 0.14, 0.16, 0.7)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic = 0.8
+	glass.roughness = 0.05
+	box(Vector3(tx + 3.6, top - 1.3, z1 - 1.32), Vector3(2.0, 1.4, 0.05), glass, 0, false)
+
+
 func crate_stack(pos: Vector3, levels: int) -> void:
 	var kinds := ["crate", "crate_old", "crate"]
 	var y := 0.0

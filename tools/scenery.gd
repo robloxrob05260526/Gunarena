@@ -39,9 +39,14 @@ func _ready() -> void:
 		for i in 8:
 			var a := TAU * i / 8.0
 			views.append(["probe%d" % i, Vector3(0, 30, 0), Vector3(0, 30, 0) + Vector3(sin(a), 0.8, -cos(a))])
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--views="):
+			var keep := a.substr(8).split(",")
+			views = views.filter(func(v): return v[0] in keep)
 	for v in views:
 		cam.look_at_from_position(v[1], v[2])
 		await get_tree().create_timer(0.4).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("/tmp/scn_%s.jpg" % v[0], 0.88)
+		print("DRAWCALLS ", v[0], " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " objects ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
 	get_tree().quit()

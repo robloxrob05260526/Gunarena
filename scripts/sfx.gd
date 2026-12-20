@@ -20,7 +20,7 @@ const ALIASES := {
 	"explosion": ["fw_cannon"], "debris": ["impact_wall_debris"], "grenade_bounce": ["metal_clink"],
 	"hitmarker": ["ui_click1"], "headshot": ["ui_switch2"], "kill": ["ui_switch1"],
 	"ui_hover": ["ui_rollover"], "ui_click": ["ui_click2", "ui_click3"],
-	"pickup": ["ui_switch7"], "objective": ["ui_switch7"], "grenade_pin": ["metal_clink_03"],
+	"pickup": ["ui_switch7"], "objective": ["ui_switch7"], "grenade_pin": ["metal_clink_03"], "shell": ["metal_bing", "metal_clink"],
 	"ambience": ["amb_wind", "outdoor_wind_loop"], "waves": ["sea_waves"], "gull": ["seagull"],
 }
 
@@ -31,11 +31,22 @@ var _p3d: Array[AudioStreamPlayer3D] = []
 var _i2d := 0
 var _i3d := 0
 var _loops := {}
+var _reverb: AudioEffectReverb
+var indoor := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_index()
+	# room reverb, faded in while the player is under a roof (set_indoor)
+	_reverb = AudioEffectReverb.new()
+	_reverb.room_size = 0.55
+	_reverb.damping = 0.6
+	_reverb.spread = 0.8
+	_reverb.predelay_msec = 25.0
+	_reverb.wet = 0.0
+	_reverb.dry = 1.0
+	AudioServer.add_bus_effect(0, _reverb)
 	for i in POOL_2D:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -144,6 +155,15 @@ func loop(name: String, on: bool, volume_db := -8.0) -> void:
 	elif not on and _loops.has(name):
 		_loops[name].queue_free()
 		_loops.erase(name)
+
+
+## Fades the room reverb in or out (the player walked under a roof or out).
+func set_indoor(on: bool) -> void:
+	if on == indoor or _reverb == null:
+		return
+	indoor = on
+	var t := create_tween()
+	t.tween_property(_reverb, "wet", 0.22 if on else 0.0, 0.6)
 
 
 func stop_all_loops() -> void:

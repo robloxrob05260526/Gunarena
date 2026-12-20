@@ -16,6 +16,8 @@ class_name WeaponDefs
 ## the sight-line height directly, measured on the model), rear_z is how far the
 ## rear sight sits behind the muzzle, so it can be placed in front of the eye,
 ## hide lists loose parts of the source model that are not part of the gun.
+## grip_r / grip_l are where the first-person hands hold the model (model
+## space: muzzle at the origin, stock towards +Z): pistol grip and handguard.
 
 const LIST := [
 	{
@@ -32,6 +34,7 @@ const LIST := [
 		"ads_fov": 0.78, "ads_time": 0.19, "move_mult": 0.97,
 		"sound": "ar_shot", "pellets": 1,
 		"hip_pos": Vector3(0.17, -0.19, -0.24), "ads_z": -0.22,
+		"grip_r": Vector3(0, -0.075, 0.59), "grip_l": Vector3(0, -0.035, 0.29),
 	},
 	{
 		"id": "ak", "name": "AKM 突擊步槍", "model": "weapon_ak",
@@ -47,6 +50,7 @@ const LIST := [
 		"ads_fov": 0.8, "ads_time": 0.22, "move_mult": 0.94,
 		"sound": "ak_shot", "pellets": 1,
 		"hip_pos": Vector3(0.17, -0.2, -0.36), "ads_z": -0.24,
+		"grip_r": Vector3(0, -0.07, 0.625), "grip_l": Vector3(0, -0.03, 0.29),
 	},
 	{
 		"id": "sniper", "name": "M24 狙擊步槍", "model": "weapon_sniper",
@@ -62,5 +66,6 @@ const LIST := [
 		"ads_fov": 0.28, "ads_time": 0.3, "move_mult": 0.88, "scope": true,
 		"sound": "sniper_shot", "pellets": 1,
 		"hip_pos": Vector3(0.18, -0.2, -0.2), "ads_z": -0.2,
+		"grip_r": Vector3(0, -0.06, 0.77), "grip_l": Vector3(0, -0.045, 0.38),
 	},
 ]

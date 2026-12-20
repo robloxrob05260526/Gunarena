@@ -58,6 +58,10 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_shot("ads")
 	p.touch_aim = false
+	p.weapons.reload()
+	await get_tree().create_timer(0.7).timeout
+	_shot("reload")
+	await get_tree().create_timer(2.5).timeout
 	# teleport near the warehouse and look at it
 	p.global_position = Vector3(-10, 0.1, 10)
 	p.rotation.y = deg_to_rad(80)
