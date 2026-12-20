@@ -4,6 +4,7 @@ class_name LobbyStage
 ## pad in a dim hangar, lit from the front with a cool rim light. Drag to turn
 ## the operator around.
 
+const OP_MODEL := "op_soldier"
 var operator: Node3D
 var cam: Camera3D
 var _yaw := 0.0
@@ -49,19 +50,29 @@ func _ready() -> void:
 			c.rotation.y = p[1]
 			c.scale = Vector3.ONE * 1.6
 	_hexagon()
-	operator = Assets.model("op_egret")
+	operator = Assets.model(OP_MODEL)
 	if operator:
 		add_child(operator)
 		operator.rotation.y = 0.0
-		var lib := Enemy.animation_library()
-		if lib:
-			var ap := AnimationPlayer.new()
-			operator.add_child(ap)
-			ap.add_animation_library("", lib)
-			for n in ap.get_animation_list():
-				if String(n) == "Idle" or String(n) == "Idle_Loop":
-					ap.play(n)
-					break
+		if OP_MODEL == "op_soldier":
+			Assets.tint_model(operator, Color(1.35, 1.4, 1.25))
+			for c in operator.find_children("*", "MeshInstance3D", true, false):
+				var mi := c as MeshInstance3D
+				for i in mi.mesh.get_surface_count():
+					var m := mi.get_surface_override_material(i) as StandardMaterial3D
+					if m:
+						m.metallic = 0.0
+						m.metallic_texture = null
+						m.roughness = 0.85
+						m.roughness_texture = null
+						m.metallic_specular = 0.25
+						m.normal_enabled = false
+		var own: AnimationPlayer = operator.find_child("AnimationPlayer", true, false)
+		if own and own.has_animation("Idle"):
+			own.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+			own.play("Idle")
+		else:
+			_play_ga_idle(operator)
 	var key := SpotLight3D.new()
 	key.position = Vector3(1.2, 4.5, 3.2)
 	key.light_color = Color(1.0, 0.95, 0.88)
@@ -146,3 +157,61 @@ func _process(delta: float) -> void:
 	_yaw = lerpf(_yaw, _yaw_target, minf(1.0, delta * 10.0))
 	if operator:
 		operator.rotation.y = PI + _yaw
+
+
+## Plays the Idle clip from Gray-arena's art/anim/soldier_anim.json, which is
+## keyed on the Mixamo bones directly (no retargeting, so no distortion).
+func _play_ga_idle(root: Node3D) -> void:
+	var skel: Skeleton3D = root.find_child("*Skeleton*", true, false)
+	var f := FileAccess.open("res://assets/anim/soldier_anim.json", FileAccess.READ)
+	if skel == null or f == null:
+		return
+	var J = JSON.parse_string(f.get_as_text())
+	if typeof(J) != TYPE_DICTIONARY or not J.clips.has("Idle"):
+		return
+	var c: Dictionary = J.clips.Idle
+	var n := int(c.n)
+	var anim := Animation.new()
+	anim.length = float(c.d)
+	anim.loop_mode = Animation.LOOP_LINEAR
+	var ap := AnimationPlayer.new()
+	root.add_child(ap)
+	var skel_path := String(ap.get_node(ap.root_node).get_path_to(skel))
+	var names := {}
+	for i in skel.get_bone_count():
+		var bn := skel.get_bone_name(i)
+		names[bn.replace("mixamorig:", "").replace("mixamorig_", "").replace("mixamorig", "")] = bn
+	for b in c.q:
+		if not names.has(b):
+			continue
+		var v := _dec(c.q[b], 32767.0)
+		var t := anim.add_track(Animation.TYPE_ROTATION_3D)
+		anim.track_set_path(t, skel_path + ":" + names[b])
+		for i in n:
+			anim.rotation_track_insert_key(t, minf(float(c.d), i / 30.0), Quaternion(v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]).normalized())
+	if c.has("f"):
+		for b in c.f:
+			if names.has(b):
+				var q: Array = c.f[b]
+				var t := anim.add_track(Animation.TYPE_ROTATION_3D)
+				anim.track_set_path(t, skel_path + ":" + names[b])
+				anim.rotation_track_insert_key(t, 0.0, Quaternion(q[0], q[1], q[2], q[3]).normalized())
+	if c.has("p") and names.has("Hips"):
+		var pv := _dec(c.p, 100.0)
+		var t := anim.add_track(Animation.TYPE_POSITION_3D)
+		anim.track_set_path(t, skel_path + ":" + names.Hips)
+		for i in n:
+			anim.position_track_insert_key(t, minf(float(c.d), i / 30.0), Vector3(pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]))
+	var lib := AnimationLibrary.new()
+	lib.add_animation("idle", anim)
+	ap.add_animation_library("", lib)
+	ap.play("idle")
+
+
+static func _dec(b64: String, sc: float) -> PackedFloat32Array:
+	var raw := Marshalls.base64_to_raw(b64)
+	var out := PackedFloat32Array()
+	out.resize(raw.size() / 2)
+	for i in out.size():
+		out[i] = raw.decode_s16(i * 2) / sc
+	return out
