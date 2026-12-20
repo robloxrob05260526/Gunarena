@@ -43,6 +43,10 @@ var _auto_on := false
 var raise_left := 0.0      # bringing the gun up out of a sprint
 var _was_sprinting := false
 var firing_now := false    # trigger held and the gun is shooting (player slows a little)
+var arms: FpArms           # first-person arms, solved onto the gun after it moves
+var _shells := []          # ejected cases: [node, velocity, spin, age]
+static var _shell_mesh: Mesh
+static var _shell_mat: StandardMaterial3D
 const GRAVITY := 9.81
 
 const SWITCH_TIME := 0.45
@@ -79,6 +83,9 @@ func _ready() -> void:
 	_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flash_mesh.visible = false
 	add_child(_flash_mesh)
+	arms = FpArms.create(self)
+	if arms:
+		arms.get_skeleton().modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 
 
 ## Uses the real weapon model when present, otherwise a grey-box stand-in.
@@ -125,6 +132,35 @@ func _make_view_model(d: Dictionary) -> Node3D:
 	for c in root.find_children("*", "GeometryInstance3D", true, false):
 		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
+
+
+## Hands onto the gun after it has moved this frame (the arms skeleton runs in
+## manual mode so it never lags a frame behind the sway).
+func _update_arms(node: Node3D, d: Dictionary, delta: float) -> void:
+	if arms == null:
+		return
+	var sk := arms.get_skeleton()
+	var root := sk.owner as Node3D
+	var gun: Node3D = node.get_node_or_null("Gun")
+	root.visible = node.visible and gun != null and d.has("grip_r")
+	if not root.visible:
+		return
+	arms.gun = gun
+	arms.grip_r = d.grip_r
+	arms.grip_l = d.grip_l
+	arms.left_weight = 0.0
+	if reload_left > 0.0:
+		var p := 1.0 - reload_left / reload_total
+		arms.left_weight = smoothstep(0.08, 0.22, p) * (1.0 - smoothstep(0.62, 0.78, p))
+		var mag: Node3D = slot().mag
+		if mag:
+			arms.left_target = mag.global_position
+		else:
+			# magazine well, then down to the belt and back while the mag is out
+			var well := gun.global_transform * Vector3(0, -0.14, float(d.grip_r.z) - 0.17)
+			var out := smoothstep(0.2, 0.35, p) * (1.0 - smoothstep(0.45, 0.6, p))
+			arms.left_target = well + (-gun.global_basis.y * 0.18 + gun.global_basis.x * -0.08) * out
+	sk.advance(delta)
 
 
 func _aabb_in(root: Node3D, mi: MeshInstance3D) -> AABB:
@@ -506,6 +542,8 @@ func _fire() -> void:
 	_flash_mesh.global_position = muzzle_pos
 	_flash_mesh.rotation.z = randf() * TAU
 	Sfx.play(d.sound, -2.0)
+	if d.modes[s.mode] != "bolt":
+		_eject_shell(s.node, d)
 	# outdoor echo tail after the crack, as real recordings have
 	Sfx.play("tail_heavy" if d.id == "sniper" else "tail_rifle", -9.0 if d.id != "sniper" else -4.0)
 	if d.modes[s.mode] == "bolt" and s.ammo > 0:
@@ -515,6 +553,57 @@ func _fire() -> void:
 	_sync(cur)
 	if s.ammo == 0:
 		get_tree().create_timer(0.3).timeout.connect(reload)
+
+
+## A spent case flies out of the ejection port to the right, spinning, and
+## tinkles on the ground a moment later.
+func _eject_shell(node: Node3D, d: Dictionary) -> void:
+	var gun: Node3D = node.get_node_or_null("Gun")
+	if gun == null or not d.has("grip_r"):
+		return
+	if _shell_mesh == null:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0045
+		cm.bottom_radius = 0.0055
+		cm.height = 0.039
+		cm.radial_segments = 8
+		cm.rings = 1
+		_shell_mesh = cm
+		_shell_mat = StandardMaterial3D.new()
+		_shell_mat.albedo_color = Color(0.85, 0.62, 0.3)
+		_shell_mat.metallic = 0.9
+		_shell_mat.roughness = 0.3
+	var mi := MeshInstance3D.new()
+	mi.mesh = _shell_mesh
+	mi.material_override = _shell_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(mi)
+	var gb := gun.global_basis.orthonormalized()
+	mi.global_position = gun.global_transform * Vector3(0.025, 0.02, float(d.grip_r.z) - 0.2)
+	mi.global_basis = gb * Basis(Vector3.RIGHT, PI * 0.5)
+	var vel := gb.x * randf_range(2.2, 3.2) + gb.y * randf_range(1.2, 2.0) + gb.z * randf_range(0.2, 0.8) + player.velocity
+	_shells.append([mi, vel, Vector3(randf_range(-30, 30), randf_range(-20, 20), randf_range(-30, 30)), 0.0])
+	if _shells.size() > 24:
+		var old: Array = _shells.pop_front()
+		(old[0] as Node3D).queue_free()
+	var at := mi.global_position + Vector3(0, -1.4, 0)
+	get_tree().create_timer(randf_range(0.45, 0.6)).timeout.connect(func(): Sfx.play_at("shell", at, -14.0, randf_range(0.9, 1.25), 12.0))
+
+
+func _update_shells(delta: float) -> void:
+	for i in range(_shells.size() - 1, -1, -1):
+		var sh: Array = _shells[i]
+		var n: Node3D = sh[0]
+		sh[3] += delta
+		if sh[3] > 1.2 or not is_instance_valid(n):
+			if is_instance_valid(n):
+				n.queue_free()
+			_shells.remove_at(i)
+			continue
+		sh[1] += Vector3(0, -GRAVITY, 0) * delta
+		n.global_position += sh[1] * delta
+		var sp: Vector3 = sh[2]
+		n.rotate(sp.normalized(), sp.length() * delta)
 
 
 ## One bullet: flies at the weapon's muzzle velocity with gravity drop,
@@ -652,6 +741,8 @@ func _animate(delta: float) -> void:
 	node.position = node.position.lerp(pos, minf(1.0, 20.0 * delta))
 	node.rotation = node.rotation.lerp(rot, minf(1.0, 20.0 * delta))
 	node.visible = not (has_scope() and ads > 0.92)
+	_update_arms(node, d, delta)
+	_update_shells(delta)
 	# muzzle flash
 	_flash_t -= delta
 	var on := _flash_t > 0.0

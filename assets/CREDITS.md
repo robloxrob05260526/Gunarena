@@ -13,6 +13,18 @@ Source: https://polyhaven.com/a/<name> · License: https://polyhaven.com/license
 asphalt_02, brown_planks_05, concrete_floor_worn_001, concrete_wall_008, corrugated_iron_02, cracked_concrete,
 gravel_concrete, metal_plate, rusty_corrugated_iron, rusty_metal_02.
 
+## Decals — ambientCG (CC0) — `textures/decals/`
+| File | ambientCG asset |
+|---|---|
+| line_edge.webp | RoadLines020C |
+| line_dash.webp | RoadLines030C |
+| crosswalk.webp | RoadLines035B |
+| asphalt_damage.webp | AsphaltDamage001 |
+| stain_a.webp / stain_b.webp / stain_c.webp | Leaking004 / Leaking001 / Leaking003 |
+| manhole.webp | ManholeCover009 |
+
+Source: https://ambientcg.com (CC0 1.0), resized to 512 px.
+
 ## Sky — `sky/sky.jpg`
 Cut down from a Poly Haven HDRI (CC0, https://polyhaven.com/hdris), taken from the already prepared
 `art/env/sky.jpg` of github.com/robloxrob05260526/Gray-arena; the lower half is filled with the horizon haze.

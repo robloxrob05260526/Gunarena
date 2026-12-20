@@ -41,6 +41,7 @@ var head: Node3D
 var lean_pivot: Node3D
 var camera: Camera3D
 var weapons: WeaponManager
+var _roof_t := 0.0
 
 var pitch := 0.0
 var crouching := false
@@ -153,6 +154,11 @@ func is_firing() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_roof_t -= delta
+	if _roof_t <= 0.0:
+		_roof_t = 0.3
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.0, 0), global_position + Vector3(0, 12.0, 0), 1, [get_rid()])
+		Sfx.set_indoor(not get_world_3d().direct_space_state.intersect_ray(q).is_empty())
 	if dead:
 		velocity.y -= GRAVITY * delta
 		velocity.x = move_toward(velocity.x, 0, 10 * delta)
@@ -574,3 +580,7 @@ func die() -> void:
 	t.parallel().tween_property(lean_pivot, "rotation:z", 1.2, 0.6)
 	died.emit()
 
+
+
+func _exit_tree() -> void:
+	Sfx.set_indoor(false)
