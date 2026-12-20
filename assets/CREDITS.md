@@ -29,11 +29,17 @@ power_box_01 (c_pbox), steel_frame_shelves_02 (c_shelf), korean_fire_extinguishe
 exterior_aircon_unit, concrete_road_barrier, covered_car, cement_bag, fire_hydrant, street_lamp_01, metal_trash_can,
 old_tyre, utility_box_01, trashbag (`m5_*`), lifebuoy, ocean_buoy, small_lpg_tank. https://polyhaven.com/models
 
-### Soldier — `models/soldier/soldier.glb` (CC BY 4.0)
-This work is based on "Modern Soldier" (https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a)
-by Blue Spirit (https://sketchfab.com/Blue-Spirit), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
-Changes: materials merged into one atlas, decimated to ~14k triangles, bound to a Mixamo skeleton (done in Gray-arena);
-in this game it is retargeted to Godot's humanoid profile and tinted per squad.
+### Soldiers — `models/rocketbox/military_male_{01,03,04}.glb` (MIT)
+Microsoft Rocketbox avatars "Military_Male_01/03/04", Copyright (c) 2020 Microsoft, MIT License
+(https://github.com/microsoft/Microsoft-Rocketbox). glb conversion via https://models.codelove.in/.
+Changes: textures resized, clavicles reparented, rebuilt by `tools/pipeline/build_rocketbox.sh`.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+### Soldier animation — `anim/rbXX_rifle.res`
+Rifle idle / walk / jog / sprint / crouch / death clips from Gray-arena (art/anim/soldier_anim.json,
+keyed on the Mixamo skeleton of "Modern Soldier" by Blue Spirit, https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a, CC BY 4.0),
+transferred onto the Rocketbox skeletons by `tools/import/bake_ga_anims.gd`.
 
 ### Guns — `models/guns/` (CC BY 4.0)
 
@@ -69,11 +75,6 @@ Downloaded from Sketchfab, licensed CC BY 4.0 (https://creativecommons.org/licen
 - art/c/{wpn_case}.glb — "Military crate" by Noah (https://sketchfab.com/3d-models/military-crate-b658f15a9708442c956f5d0baa0ea665), CC Attribution
 - art/c/{wpn_wood}.glb — "FREE Old war ammo case WW1-WW2" by remidoes3d (https://sketchfab.com/3d-models/free-old-war-ammo-case-ww1-ww2-d5d50decc3464768ad979bbee29e51af), CC Attribution
 - art/c/{drw_green}.glb — "Rusty Filing Cabinet" by Amiel Goco (https://sketchfab.com/3d-models/rusty-filing-cabinet-619484b78fbe449ea5c0cdb68e8f2bd6), CC Attribution
-
-## Characters and animation — Quaternius (CC0) — `models/characters/`
-| Folder | Asset | Source |
-|---|---|---|
-| quaternius_ual | Universal Animation Library (Standard), Godot glTF export. Only the clips the AI uses are kept at import (`tools/import/keep_anims.gd`). | https://quaternius.com/packs/universalanimationlibrary.html (mirror: github.com/J-Ponzo/gltf-universal-animation-library) |
 
 ## Sound effects — `sfx/`
 All are real recordings unless noted.
@@ -208,9 +209,9 @@ Rendered in three.js (tools/pipeline/icons, cfg.json). Sketchfab models are CC B
 | energy | Beer can | illusive_skarwing | https://sketchfab.com/3d-models/beer-can-b3257907af8248ab99cd27ff8c6a86d1 |
 
 
-## Lobby operator — `models/operators/egret.glb`
+## Lobby
 
-From Gray-arena `art/op/egret.glb` (re-skinned onto the soldier skeleton there): "Cyberpunk/Scifi Female Protagonist" by yronthal, https://sketchfab.com/3d-models/01da2468f177498daa9d24f31455c64c, CC BY 4.0. Lobby layout and colours follow the Gray-arena lobby. `ui/map_harbor.jpg` is an in-game render.
+The lobby operator is the Rocketbox soldier 04 above. Lobby layout and colours follow the Gray-arena lobby. `ui/map_harbor.jpg` is an in-game render.
 
 ## Fonts — `fonts/`
 | File | Source | License |

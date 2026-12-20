@@ -38,9 +38,11 @@ func _ready() -> void:
 			p.global_position = c.global_position + Vector3(0, 0.1, 1.6)
 			await get_tree().create_timer(0.3).timeout
 			p.start_search(c)
-			await get_tree().create_timer(c.search_time + 0.5).timeout
+			await get_tree().create_timer(3.0).timeout
 			print("AUTOTEST loot pack=", p.pack.items.size(), " value=", p.backpack_value())
 			_shot("loot")
+			p.close_search()
+			m.inv.close()
 			break
 	p.global_position = m.level.player_spawn.origin
 	# walk forward and fire a burst

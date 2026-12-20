@@ -11,9 +11,6 @@ func _ready() -> void:
 		var g: Node = load("res://tools/guntest.gd").new()
 		add_child(g)
 		return
-	if "--dbg" in OS.get_cmdline_user_args():
-		add_child(load("res://tools/_dbg.gd").new())
-		return
 	if "--hubtest" in OS.get_cmdline_user_args():
 		add_child(load("res://tools/hubtest.gd").new())
 		return

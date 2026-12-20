@@ -55,12 +55,13 @@ var ammo_lv := 1
 var gun_key := "k47"
 var elite := false
 
-## The rifle follows the right hand's position but always points where the
-## soldier faces, so the pistol-style aim clips read as holding a rifle.
+## Realistic soldier + rifle (SoldierBody); RifleRig keeps the hands on the
+## gun, _hand only carries the dropped gun once the soldier is dead.
+var _body: SoldierBody
 var _hand: BoneAttachment3D
-
-static var _anim_lib: AnimationLibrary
-static var _anim_lib_loaded := false
+var _shoulder := 0.0
+const ANIMS := {"idle": "idle", "aim": "idle", "walk": "walk", "run": "jog", "crouch": "crouch",
+	"crouch_move": "crouch_walk", "death": "death"}
 
 var _gun_model: Node3D
 var _muzzle: Node3D
@@ -150,28 +151,19 @@ func _ready() -> void:
 func _build_model() -> void:
 	model = Node3D.new()
 	add_child(model)
-	var inst := Assets.model("soldier")
-	var lib := Enemy.animation_library()
-	if inst and lib:
-		model.add_child(inst)
-		inst.rotation.y = PI  # source faces +Z, gameplay forward is -Z
-		anim = AnimationPlayer.new()
-		inst.add_child(anim)
-		anim.add_animation_library("", lib)
-		_map_animations()
-		_dress(inst)
-		var skel: Skeleton3D = inst.find_child("GeneralSkeleton", true, false)
-		var gun := Assets.model("tp_ar" if gun_key == "ar" else "tp_ak")
-		if skel and gun:
-			_hand = BoneAttachment3D.new()
-			_hand.bone_name = "RightHand"
-			skel.add_child(_hand)
-			model.add_child(gun)
-			gun.top_level = true
-			_gun_model = gun
+	_body = SoldierBody.build("", "tp_ar" if gun_key == "ar" else "tp_ak")
+	if _body:
+		model.add_child(_body.root)
+		_body.root.rotation.y = PI  # source faces +Z, gameplay forward is -Z
+		anim = _body.anim
+		for key in ANIMS:
+			if anim.has_animation(ANIMS[key]):
+				anim_map[key] = ANIMS[key]
+		_gun_model = _body.gun
+		_hand = BoneAttachment3D.new()
+		_hand.bone_name = "RightHand"
+		_body.skeleton.add_child(_hand)
 	else:
-		if inst:
-			inst.queue_free()
 		_greybox_body()
 	_muzzle = Marker3D.new()
 	if _gun_model:
@@ -225,44 +217,6 @@ func _greybox_body() -> void:
 	add.call("gun", gun, Vector3(0.2, 0.5, -0.3), gear, torso)
 
 
-## The soldier model already wears a full uniform and gear; tint it a little
-## so squads do not look cloned.
-func _dress(inst: Node3D) -> void:
-	# the atlas is quite dark; lift it into olive / tan / urban grey kits
-	var tints := [Color(1.7, 1.75, 1.35), Color(1.9, 1.7, 1.4), Color(1.6, 1.65, 1.75)]
-	Assets.tint_model(inst, tints[randi() % tints.size()])
-
-
-static func animation_library() -> AnimationLibrary:
-	if not _anim_lib_loaded:
-		_anim_lib_loaded = true
-		var src := Assets.model("anim_library")
-		if src:
-			var ap: AnimationPlayer = src.find_child("AnimationPlayer", true, false)
-			if ap and ap.has_animation_library(""):
-				_anim_lib = ap.get_animation_library("")
-			src.free()
-	return _anim_lib
-
-
-func _map_animations() -> void:
-	var names := anim.get_animation_list()
-	var want := {
-		"idle": ["Pistol_Idle", "Idle"], "aim": ["Pistol_Aim_Neutral"], "walk": ["Walk"], "run": ["Jog_Fwd", "Sprint"],
-		"shoot": ["Pistol_Shoot"], "crouch": ["Crouch_Idle"], "crouch_move": ["Crouch_Fwd"],
-		"death": ["Death01"], "hit": ["Hit_Chest"],
-	}
-	for key in want:
-		for w in want[key]:
-			for n in names:
-				var ns := String(n)
-				if ns == w or ns == w + "_Loop":
-					anim_map[key] = n
-					break
-			if anim_map.has(key):
-				break
-
-
 func _play(key: String, blend := 0.2) -> void:
 	if anim and anim_map.has(key) and anim.current_animation != anim_map[key]:
 		anim.play(anim_map[key], blend)
@@ -304,7 +258,8 @@ func take_hit(dmg: float, pos: Vector3, dir: Vector3, head_mult: float, attacker
 	if hp <= 0.0:
 		_die(dir, head)
 		return {"head": head, "killed": true}
-	_play("hit", 0.05)
+	if _body:
+		_body.rig.kick = 1.6
 	return {"head": head, "killed": false}
 
 
@@ -317,6 +272,8 @@ func _die(dir: Vector3, head: bool) -> void:
 	_gun_flash.light_energy = 0.0
 	get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(self): Sfx.play_at("bodyfall", global_position, -4.0, 1.0, 30.0))
 	if anim and anim_map.has("death"):
+		if _body:
+			_body.rig.active = false
 		anim.play(anim_map.death, 0.1)
 	else:
 		var fall := dir
@@ -523,7 +480,8 @@ func _shoot() -> void:
 	_gun_flash.light_energy = 2.5
 	get_tree().create_timer(0.05).timeout.connect(func(): if is_instance_valid(_gun_flash): _gun_flash.light_energy = 0.0)
 	Sfx.play_at("enemy_shot", muzzle, 0.0, 1.0, 160.0)
-	_play("shoot", 0.05)
+	if _body:
+		_body.rig.kick = 1.0
 
 
 func _seek_cover() -> void:
@@ -613,6 +571,8 @@ func _face(p: Vector3, delta: float, rate: float) -> void:
 func _update_gun() -> void:
 	if _gun_model == null or _hand == null:
 		return
+	if _body and _body.rig.active:
+		return  # RifleRig places the gun while alive
 	# third-person guns: muzzle at the origin, stock towards +Z, grip ~0.5 m back
 	var b := model.global_basis.orthonormalized()
 	if dead:
@@ -620,7 +580,16 @@ func _update_gun() -> void:
 	_gun_model.global_transform = Transform3D(b, _hand.global_position + b * Vector3(0, 0.07, -0.5))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _body and not dead:
+		var rig := _body.rig
+		rig.kick = move_toward(rig.kick, 0.0, delta * 10.0)
+		var engaged := (state == S.COMBAT or state == S.COVER) and Vector2(velocity.x, velocity.z).length() < 3.0
+		_shoulder = move_toward(_shoulder, 1.0 if engaged else 0.0, delta * 3.0)
+		rig.shoulder = smoothstep(0.0, 1.0, _shoulder)
+		if target and engaged:
+			var to := target.global_position + Vector3(0, target.chest_height(), 0) - _gun_model.global_position
+			rig.aim_pitch = lerpf(rig.aim_pitch, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.8, 0.8), minf(1.0, delta * 6.0))
 	_update_gun()
 
 
@@ -628,15 +597,13 @@ func _animate(delta: float) -> void:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if anim:
 		var engaged := state == S.COMBAT or state == S.COVER
-		var cur := anim.current_animation
-		var one_shot: bool = anim.is_playing() and (cur == anim_map.get("shoot", "") or cur == anim_map.get("hit", ""))
 		if crouched:
 			_play("crouch_move" if hs > 0.3 else "crouch")
 		elif hs > 3.0:
 			_play("run")
 		elif hs > 0.3:
 			_play("walk")
-		elif not one_shot:
+		else:
 			_play("aim" if engaged else "idle")
 		return
 	if _parts.is_empty():

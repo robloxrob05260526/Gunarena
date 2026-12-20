@@ -245,7 +245,7 @@ func _build_deploy() -> Control:
 	lp.add_child(lv)
 	var op := PanelContainer.new()
 	op.add_theme_stylebox_override("panel", UiKit.box(Color("141a1d"), UiKit.EDGE, 1, 2, 16.0))
-	var ol := UiKit.label("●  幹員 白鷺", 24, UiKit.INK)
+	var ol := UiKit.label("●  幹員 夜鷹", 24, UiKit.INK)
 	op.add_child(ol)
 	_header(lv, "配裝", op)
 	var sc := ScrollContainer.new()
