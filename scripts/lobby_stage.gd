@@ -4,6 +4,7 @@ class_name LobbyStage
 ## pad in a dim hangar, lit from the front with a cool rim light. Drag to turn
 ## the operator around.
 
+const OP_VARIANT := "04"  ## Rocketbox soldier with the NVG helmet
 var operator: Node3D
 var cam: Camera3D
 var _yaw := 0.0
@@ -49,19 +50,13 @@ func _ready() -> void:
 			c.rotation.y = p[1]
 			c.scale = Vector3.ONE * 1.6
 	_hexagon()
-	operator = Assets.model("op_egret")
-	if operator:
+	var body := SoldierBody.build(OP_VARIANT, "tp_ak")
+	if body:
+		operator = body.root
 		add_child(operator)
 		operator.rotation.y = 0.0
-		var lib := Enemy.animation_library()
-		if lib:
-			var ap := AnimationPlayer.new()
-			operator.add_child(ap)
-			ap.add_animation_library("", lib)
-			for n in ap.get_animation_list():
-				if String(n) == "Idle" or String(n) == "Idle_Loop":
-					ap.play(n)
-					break
+		body.rig.shoulder = 0.0
+		body.anim.play("idle")
 	var key := SpotLight3D.new()
 	key.position = Vector3(1.2, 4.5, 3.2)
 	key.light_color = Color(1.0, 0.95, 0.88)
@@ -145,4 +140,4 @@ func turn(dx: float) -> void:
 func _process(delta: float) -> void:
 	_yaw = lerpf(_yaw, _yaw_target, minf(1.0, delta * 10.0))
 	if operator:
-		operator.rotation.y = PI + _yaw
+		operator.rotation.y = -0.35 + _yaw  # model faces +Z (camera); a three-quarter view shows the rifle
